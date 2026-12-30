@@ -493,55 +493,66 @@ $n_{\mathrm{cal,scarce}}$ & Method & Scarce Class Cov (target $0.90$) & \texttt{
 \end{figure*}
 
 \subsection{RQ2: Label-Shift Resilience}
-Exp~2 (Table~\ref{tab:exp2} and Fig.~\ref{fig:rq2}) evaluates pure label shift across five regimes on the 10-dataset, 20-seed benchmark (using the original macro-LS scaling in \texttt{exp2\_summary.csv}). Unweighted \texttt{SS-MCP-CDF} remains naturally shift-invariant: on \texttt{uniform} shift, \texttt{SCP} marginal coverage falls to $0.7671$ (gap $0.1404$, $\texttt{CCV} = 0.4722$), while unweighted \texttt{SS-MCP-CDF} maintains marginal coverage $0.9151$ and $\texttt{CCV} = 0.1099$. To verify the corrected target-prior weighting in Algorithm~\ref{alg:ss_mcp_cdf} Line~4 ($w_{\mathrm{ref},i} \propto \hat{\pi}_{\mathrm{test}}(Y_i)/n_{Y_i}$), a separate ablation on the 9 real Exp~2 datasets (excluding \texttt{synthetic\_gmm}, 10 seeds, \texttt{p2\_ls\_line4\_fix.csv}) confirms that unweighted \texttt{SS-MCP-CDF} still achieves lower \texttt{CCV} than the corrected label-shift variant on both \texttt{minor\_surge\_5x} ($0.0709$ vs.\ $0.0866$) and \texttt{uniform} ($0.0751$ vs.\ $0.0826$). For prior estimation itself, \texttt{BCTS-MLLS} (mean $T = 1.6900$) reduces raw TV error relative to scalar \texttt{TS-MLLS} ($T = 1.7239$) on all five shifts, while uncalibrated \texttt{MLLS} achieves lower TV error than \texttt{BCTS-MLLS} on the three milder regimes (\texttt{minor\_drop\_0.2x}: $0.0429$ vs.\ $0.0636$; \texttt{iid}: $0.0471$ vs.\ $0.0705$; \texttt{minor\_surge\_2.5x}: $0.0677$ vs.\ $0.0723$) and \texttt{BCTS-MLLS} leads under stronger shifts (\texttt{minor\_surge\_5x}: $0.0885$ vs.\ $0.0990$; \texttt{uniform}: $0.1268$ vs.\ $0.1448$).
+Exp~2 (Tables~\ref{tab:exp2} and~\ref{tab:exp2_tv}, and Fig.~\ref{fig:rq2}) evaluates pure label shift across five regimes on the 10-dataset, 20-seed benchmark (using the original macro-LS scaling in \texttt{exp2\_summary.csv}). Unweighted \texttt{SS-MCP-CDF} remains naturally shift-invariant: on \texttt{uniform} shift, \texttt{SCP} marginal coverage falls to $0.7671$ (gap $0.1404$, $\texttt{CCV} = 0.4722$), while unweighted \texttt{SS-MCP-CDF} maintains marginal coverage $0.9151$ and $\texttt{CCV} = 0.1099$. To verify the corrected target-prior weighting in Algorithm~\ref{alg:ss_mcp_cdf} Line~4 ($w_{\mathrm{ref},i} \propto \hat{\pi}_{\mathrm{test}}(Y_i)/n_{Y_i}$), a separate ablation on the 9 real Exp~2 datasets (excluding \texttt{synthetic\_gmm}, 10 seeds, \texttt{p2\_ls\_line4\_fix.csv}) confirms that unweighted \texttt{SS-MCP-CDF} still achieves lower \texttt{CCV} than the corrected label-shift variant on both \texttt{minor\_surge\_5x} ($0.0709$ vs.\ $0.0866$) and \texttt{uniform} ($0.0751$ vs.\ $0.0826$). For prior estimation itself, \texttt{BCTS-MLLS} (mean $T = 1.6900$) reduces raw TV error relative to scalar \texttt{TS-MLLS} ($T = 1.7239$) on all five shifts, while uncalibrated \texttt{MLLS} achieves lower TV error than \texttt{BCTS-MLLS} on the three milder regimes (\texttt{minor\_drop\_0.2x}: $0.0429$ vs.\ $0.0636$; \texttt{iid}: $0.0471$ vs.\ $0.0705$; \texttt{minor\_surge\_2.5x}: $0.0677$ vs.\ $0.0723$) and \texttt{BCTS-MLLS} leads under stronger shifts (\texttt{minor\_surge\_5x}: $0.0885$ vs.\ $0.0990$; \texttt{uniform}: $0.1268$ vs.\ $0.1448$).
 
 \begin{table*}[t]
 \centering
-\caption{Exp 2: Label-shift resilience across 10 datasets (20 seeds, $\alpha = 0.10$). Mean temperatures: $T_{\mathrm{TS}} = 1.7239$, $T_{\mathrm{BCTS}} = 1.6900$.}
+\caption{Exp 2: Label-shift coverage and efficiency across 10 datasets (20 seeds, $\alpha = 0.10$). Prior-estimation TV errors are separated into Table~\ref{tab:exp2_tv}.}
 \label{tab:exp2}
-\scriptsize
-\setlength{\tabcolsep}{4pt}
-{\setlength{\tabcolsep}{3.5pt}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}lclccccc@{}}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llccccc@{}}
 \toprule
-Shift & TV Err (\texttt{MLLS}/\texttt{TS}/\texttt{BCTS}/\texttt{BBSE}) & Method & Marg.\ Cov & Marg.\ Gap $\downarrow$ & Worst Cov $\uparrow$ & CCV $\downarrow$ & Avg.\ Size $\downarrow$ \\
+Shift & Method & Marg.\ Cov & Marg.\ Gap $\downarrow$ & Worst Cov $\uparrow$ & \texttt{CCV} $\downarrow$ & Avg.\ Size $\downarrow$ \\
 \midrule
 \multirow{3}{*}{\texttt{minor\_drop\_0.2x}}
- & \multirow{3}{*}{0.0429 / 0.0929 / 0.0636 / 0.0703}
-   & \texttt{SCP} & 0.9202 & 0.0302 & 0.4449 & 0.4555 & 1.4755 \\
- & & \texttt{MCP-smax} & 0.9080 & 0.0206 & 0.7849 & 0.1173 & 2.1301 \\
- & & \texttt{SS-MCP-CDF} & 0.9195 & 0.0258 & \textbf{0.8088} & \textbf{0.0972} & 2.2783 \\
+ & \texttt{SCP} & 0.9202 & 0.0302 & 0.4449 & 0.4555 & 1.4755 \\
+ & \texttt{MCP-smax} & 0.9080 & 0.0206 & 0.7849 & 0.1173 & 2.1301 \\
+ & \texttt{SS-MCP-CDF} & 0.9195 & 0.0258 & \textbf{0.8088} & \textbf{0.0972} & 2.2783 \\
 \midrule
 \multirow{3}{*}{\texttt{iid}}
- & \multirow{3}{*}{0.0471 / 0.0984 / 0.0705 / 0.0636}
-   & \texttt{SCP} & 0.9016 & 0.0177 & 0.4225 & 0.4779 & 1.4820 \\
- & & \texttt{MCP-smax} & 0.9087 & 0.0218 & 0.7934 & 0.1088 & 2.1438 \\
- & & \texttt{SS-MCP-CDF} & 0.9202 & 0.0269 & \textbf{0.8136} & \textbf{0.0908} & 2.2934 \\
+ & \texttt{SCP} & 0.9016 & 0.0177 & 0.4225 & 0.4779 & 1.4820 \\
+ & \texttt{MCP-smax} & 0.9087 & 0.0218 & 0.7934 & 0.1088 & 2.1438 \\
+ & \texttt{SS-MCP-CDF} & 0.9202 & 0.0269 & \textbf{0.8136} & \textbf{0.0908} & 2.2934 \\
 \midrule
 \multirow{3}{*}{\texttt{minor\_surge\_2.5x}}
- & \multirow{3}{*}{0.0677 / 0.1021 / 0.0723 / 0.0746}
-   & \texttt{SCP} & 0.8761 & 0.0353 & 0.4204 & 0.4797 & 1.4877 \\
- & & \texttt{MCP-smax} & 0.9103 & 0.0223 & 0.7649 & 0.1375 & 2.1551 \\
- & & \texttt{SS-MCP-CDF} & 0.9218 & 0.0281 & \textbf{0.7846} & \textbf{0.1196} & 2.3013 \\
+ & \texttt{SCP} & 0.8761 & 0.0353 & 0.4204 & 0.4797 & 1.4877 \\
+ & \texttt{MCP-smax} & 0.9103 & 0.0223 & 0.7649 & 0.1375 & 2.1551 \\
+ & \texttt{SS-MCP-CDF} & 0.9218 & 0.0281 & \textbf{0.7846} & \textbf{0.1196} & 2.3013 \\
 \midrule
 \multirow{4}{*}{\texttt{minor\_surge\_5x}}
- & \multirow{4}{*}{0.0990 / 0.1058 / 0.0885 / 0.1045}
-   & \texttt{SCP} & 0.8441 & 0.0678 & 0.4249 & 0.4751 & 1.4891 \\
- & & \texttt{MCP-smax} & 0.9114 & 0.0263 & 0.7858 & 0.1168 & 2.1679 \\
- & & \texttt{LS-WCP (BCTS)} & 0.8983 & 0.0296 & 0.5025 & 0.3989 & 1.9638 \\
- & & \texttt{SS-MCP-CDF} & 0.9216 & 0.0308 & \textbf{0.7973} & \textbf{0.1069} & 2.3125 \\
+ & \texttt{SCP} & 0.8441 & 0.0678 & 0.4249 & 0.4751 & 1.4891 \\
+ & \texttt{MCP-smax} & 0.9114 & 0.0263 & 0.7858 & 0.1168 & 2.1679 \\
+ & \texttt{LS-WCP (BCTS)} & 0.8983 & 0.0296 & 0.5025 & 0.3989 & 1.9638 \\
+ & \texttt{SS-MCP-CDF} & 0.9216 & 0.0308 & \textbf{0.7973} & \textbf{0.1069} & 2.3125 \\
 \midrule
 \multirow{5}{*}{\texttt{uniform}}
- & \multirow{5}{*}{0.1448 / 0.1560 / 0.1268 / 0.1670}
-   & \texttt{SCP} & 0.7671 & 0.1404 & 0.4278 & 0.4722 & 1.5029 \\
- & & \texttt{MCP-cap} & 0.8959 & 0.0329 & 0.7509 & 0.1504 & 2.0950 \\
- & & \texttt{MCP-smax} & 0.9071 & 0.0300 & 0.7794 & 0.1224 & 2.1916 \\
- & & \texttt{LS-WCP (BCTS)} & 0.8726 & 0.0557 & 0.5758 & 0.3255 & 2.2347 \\
- & & \texttt{SS-MCP-CDF} & 0.9151 & 0.0322 & \textbf{0.7928} & \textbf{0.1099} & 2.3243 \\
+ & \texttt{SCP} & 0.7671 & 0.1404 & 0.4278 & 0.4722 & 1.5029 \\
+ & \texttt{MCP-cap} & 0.8959 & 0.0329 & 0.7509 & 0.1504 & 2.0950 \\
+ & \texttt{MCP-smax} & 0.9071 & 0.0300 & 0.7794 & 0.1224 & 2.1916 \\
+ & \texttt{LS-WCP (BCTS)} & 0.8726 & 0.0557 & 0.5758 & 0.3255 & 2.2347 \\
+ & \texttt{SS-MCP-CDF} & 0.9151 & 0.0322 & \textbf{0.7928} & \textbf{0.1099} & 2.3243 \\
 \bottomrule
 \end{tabular}
-}}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Exp 2 companion table: Prior-estimation total-variation (TV) error ($\downarrow$) across shift regimes (10 datasets, 20 seeds). Mean temperatures: $T_{\mathrm{TS}} = 1.7239$, $T_{\mathrm{BCTS}} = 1.6900$. Bold marks lowest TV error per regime.}
+\label{tab:exp2_tv}
+\footnotesize
+\setlength{\tabcolsep}{8pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Shift & \texttt{MLLS} & \texttt{TS-MLLS} & \texttt{BCTS-MLLS} & \texttt{BBSE} \\
+\midrule
+\texttt{minor\_drop\_0.2x} & \textbf{0.0429} & 0.0929 & 0.0636 & 0.0703 \\
+\texttt{iid} & \textbf{0.0471} & 0.0984 & 0.0705 & 0.0636 \\
+\texttt{minor\_surge\_2.5x} & \textbf{0.0677} & 0.1021 & 0.0723 & 0.0746 \\
+\texttt{minor\_surge\_5x} & 0.0990 & 0.1058 & \textbf{0.0885} & 0.1045 \\
+\texttt{uniform} & 0.1448 & 0.1560 & \textbf{0.1268} & 0.1670 \\
+\bottomrule
+\end{tabular}
 \end{table*}
 
 \begin{figure*}[t]
