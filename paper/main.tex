@@ -8,6 +8,7 @@
 \usepackage{hyperref}
 \usepackage{url}
 \usepackage{multirow}
+\usepackage{array}
 
 \newtheorem{proposition}{Proposition}
 \newtheorem{corollary}{Corollary}
@@ -70,24 +71,35 @@ To prevent trivial all-label sets when $n_c$ is small, \texttt{ClusteredCP}~\cit
 \label{tab:lit_comparison}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
-{\setlength{\tabcolsep}{3.5pt}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}lllll@{}}
+\begin{tabular}{@{}
+  >{\raggedright\arraybackslash}p{0.20\textwidth}
+  >{\raggedright\arraybackslash}p{0.14\textwidth}
+  >{\raggedright\arraybackslash}p{0.18\textwidth}
+  >{\raggedright\arraybackslash}p{0.14\textwidth}
+  >{\raggedright\arraybackslash}p{0.24\textwidth}
+@{}}
 \toprule
 Method / Work & Setting & Core Mechanism & Guarantee & Small-$n_c$ Tabular Trade-off \\
 \midrule
 \texttt{MCP}~\cite{vovk2003mondrian,lofstrom2015bias} & Classwise CP & Per-class quantile $\hat{q}_c$ & Exact classwise & $+\infty$ when $\lceil(n_c+1)(1-\alpha)\rceil > n_c$ \\
+\addlinespace[2pt]
 \texttt{ClusteredCP}~\cite{ding2023class} & Many-class vision & Quantile-embedding $k$-means & Approx.\ classwise & Coarse clusters at small $K$ \\
+\addlinespace[2pt]
 $k$-CCP / RC3P~\cite{shi2024kccp,shi2024rc3p} & Imbalanced multi-class & Top-$k$ rank calibration & Classwise (with rank) & Limited leverage when $K = 2$--$10$ \\
-\texttt{FuzzyCCP} / \texttt{Interp-Q}~\cite{ding2025longtailed} & Long-tailed vision & Similarity CP / linear interp. & Marginal $1-\alpha$ & Over-coverage or under-coverage at small $K$ \\
+\addlinespace[2pt]
+\texttt{FuzzyCCP} / \texttt{Interp-Q}~\cite{ding2025longtailed} & Long-tailed vision & Similarity CP / linear interp. & Marginal $1-\alpha$ & Over- or under-coverage at small $K$ \\
+\addlinespace[2pt]
 Kandinsky CP~\cite{bairaktari2025kandinsky} & Joint $(X,Y)$ groups & Overlapping fractional groups & High-prob.\ cond. & Targets overlapping groups, not small $n_c$ \\
+\addlinespace[2pt]
 RoBAS~\cite{ashouritaklimi2026robas} & Regression + cov.\ shift & Bayes-assisted shrinkage & Marginal & Regression only, not classwise \\
+\addlinespace[2pt]
 \texttt{LS-WCP}~\cite{tibshirani2019conformal,podkopaev2021distribution} & Label shift & Ratio-weighted marginal quant. & Target marginal & Does not protect small $n_c$ \\
+\addlinespace[2pt]
 \texttt{LSA} / Conformal Bayes~\cite{lee2026lsa,choi2026conformal} & Label shift & Bayesian tilting / calibration & Label-shift adapted & Bayesian setup; no small-$n_c$ shrinkage \\
+\addlinespace[2pt]
 \textbf{\texttt{SS-MCP-CDF} (ours)} & Imbalanced tabular & Macro-ref.\ CDF pooling ($w_c$) & Prop.~\ref{prop:tv_bound} TV bound & Slight marg.\ over-coverage ($0.9227$ at $\alpha{=}0.10$) \\
 \bottomrule
 \end{tabular}
-}}
 \end{table*}
 
 \subsection{Label Shift Estimation and Non-Exchangeable CP}
