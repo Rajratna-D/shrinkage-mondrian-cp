@@ -214,7 +214,7 @@ d_{\mathrm{TV}}\bigl(Z, Z^{(i)}\bigr) = d_{\mathrm{TV}}(P_j \otimes P_c,\, P_c \
 Substituting $\tilde{w}_{c,i} = \frac{1-w_c}{1+t_c} w_{\mathrm{ref},i}$ for $Y_i \neq c$ and grouping terms by class $j \neq c$ yields~\eqref{eq:tv_bound}.
 \end{proof}
 
-Empirically (13 real datasets, 20 seeds, $\alpha = 0.10$), the right-hand side of~\eqref{eq:tv_bound} is $0.0\%$ vacuous (strictly positive) on 11 of 13 real datasets, with mean lower bounds of $0.834$--$0.890$ on well-populated datasets and $0.484$--$0.739$ on smaller datasets; only \texttt{glass} ($13.3\%$ vacuous) and \texttt{yeast} ($6.0\%$ vacuous) produce occasional negative values.
+Empirically (13 real datasets, 20 seeds, $\alpha = 0.10$), the right-hand side of~\eqref{eq:tv_bound} stays strictly positive (non-vacuous) on 100\% of calibration splits for 11 of 13 real datasets, with mean lower bounds of $0.834$--$0.890$ on well-populated datasets and $0.484$--$0.739$ on smaller datasets; only \texttt{glass} ($13.3\%$ negative) and \texttt{yeast} ($6.0\%$ negative) yield occasional vacuous bounds.
 
 \begin{corollary}[Marginal Coverage]
 \label{cor:marginal}
@@ -240,7 +240,7 @@ When $\kappa = 0$, $w_c = 1$, $t_c = 1/n_c$, and the total-variation penalty van
 \label{sec:setup}
 
 \subsection{Datasets and Controlled Mixture}
-We evaluate on 13 public tabular datasets from the UCI Machine Learning Repository~\cite{kelly2023uci} and \texttt{scikit-learn}~\cite{pedregosa2011scikit}, plus one controlled 6-class Gaussian mixture model (\texttt{synthetic\_gmm}, class ratios $100{:}60{:}25{:}10{:}5{:}2$, $n=4000, d=12, K=6, \mathrm{IR} = 49.50$). Classes with fewer than 5 total instances are removed prior to splitting so that stratified 50/25/25 partitions remain defined (\texttt{wine\_quality\_white} drops class \texttt{9} with 5 instances; \texttt{ecoli} drops \texttt{omL} (5), \texttt{imL} (2), and \texttt{imS} (2)). For \texttt{yeast} (minimum class size $n_c = 5$), stratified splitting places roughly 1--2 instances per minority class in calibration and test splits; Section~\ref{sec:results} addresses this with a decoupled large-test evaluation. Table~\ref{tab:datasets} summarizes all 14 datasets. Eight form the imbalanced subset with imbalance ratio $\mathrm{IR} \ge 5$: \texttt{wine\_quality\_white}, \texttt{yeast}, \texttt{wine\_quality\_red}, \texttt{synthetic\_gmm}, \texttt{car}, \texttt{glass}, \texttt{ecoli}, and \texttt{balance\_scale}.
+We evaluate on 13 public tabular datasets from the UCI Machine Learning Repository~\cite{kelly2023uci} and \texttt{scikit-learn}~\cite{pedregosa2011scikit}, plus one controlled 6-class Gaussian mixture model (\texttt{synthetic\_gmm}, class ratios $100{:}60{:}25{:}10{:}5{:}2$, $n=4000, d=12, K=6, \mathrm{IR} = 49.50$). To keep stratified 50/25/25 partitions defined, ultra-rare classes with $n_c \le 5$ are dropped during preprocessing for \texttt{wine\_quality\_white} (class \texttt{9}, count 5) and \texttt{ecoli} (\texttt{omL} (5), \texttt{imL} (2), and \texttt{imS} (2)). For \texttt{yeast}, class \texttt{ERL} ($n_c = 5$) is explicitly retained as an extreme boundary stress test; stratified splitting places roughly 1--2 instances of \texttt{ERL} in calibration and test splits, and Section~\ref{sec:results} adds a decoupled large-test evaluation. Table~\ref{tab:datasets} summarizes all 14 datasets. Eight form the imbalanced subset with imbalance ratio $\mathrm{IR} \ge 5$: \texttt{wine\_quality\_white}, \texttt{yeast}, \texttt{wine\_quality\_red}, \texttt{synthetic\_gmm}, \texttt{car}, \texttt{glass}, \texttt{ecoli}, and \texttt{balance\_scale}.
 
 \begin{table*}[t]
 \centering
@@ -395,11 +395,11 @@ Comparator & \texttt{SS-MCP-CDF} & Comp.\ Mean & Diff & 95\% $t$-CI & Cohen's $d
 \end{figure*}
 
 \subsection{Matched-Set-Size Comparison vs.\ \texttt{Interp-Q} and Decoupled Small-Cal Evaluation}
-To compare methods at identical average set sizes free of single-seed binomial noise, Table~\ref{tab:matched_size} reports $\texttt{CCV}_{\mathrm{exp}}$ linearly interpolated across $\alpha \in [0.02, 0.25]$ on all 13 real datasets (20 seeds). \texttt{SS-MCP-CDF} achieves the lowest $\texttt{CCV}_{\mathrm{exp}}$ at target sizes $1.5$ ($0.0154$), $1.8$ ($0.0113$), and $2.0$ ($0.0109$), outperforming \texttt{Interp-Q} (0.25/0.50/0.75) by 17--20$\times$, as well as \texttt{FuzzyCCP}, \texttt{MCP-cap}, \texttt{MCP-smax}, and exact \texttt{MCP}. At larger budgets ($2.2$ and $2.5$), exact \texttt{MCP} takes the lead ($0.0125$ and $0.0093$).
+To compare methods at identical average set sizes free of single-seed binomial noise, Table~\ref{tab:matched_size} reports $\texttt{CCV}_{\mathrm{exp}}$ linearly interpolated across $\alpha \in [0.02, 0.25]$ on all 13 real datasets (20 seeds). \texttt{SS-MCP-CDF} achieves the lowest $\texttt{CCV}_{\mathrm{exp}}$ at target sizes $1.5$ ($0.0154$), $1.8$ ($0.0113$), and $2.0$ ($0.0109$), outperforming \texttt{Interp-Q} (0.25/0.50/0.75) by 17--20$\times$, as well as \texttt{FuzzyCCP}, \texttt{MCP-cap}, \texttt{MCP-smax}, and exact \texttt{MCP}. At larger budgets ($2.2$ and $2.5$), exact \texttt{MCP} takes the lead ($0.0125$ and $0.0093$). In Fig.~\ref{fig:interp_q}(a), \texttt{SS-MCP-CDF}, \texttt{MCP-smax}, and \texttt{MCP-cap} hook upward in $\texttt{CCV}_{\mathrm{exp}}$ past average set size $2.0$ (small $\alpha \in \{0.02, 0.05\}$, target $1-\alpha \in \{0.95, 0.98\}$) because finite $s_{\max}$ capping incurs a small tail shortfall on tiny classes, whereas exact \texttt{MCP} avoids that shortfall only by returning $+\infty$ full-label sets (expanding to mean size $4.25$ at $\alpha = 0.02$).
 
 \begin{table*}[t]
 \centering
-\caption{Matched average set size comparison: $\texttt{CCV}_{\mathrm{exp}} \downarrow$ linearly interpolated across $\alpha \in [0.02, 0.25]$ (13 real datasets, 20 seeds). Dashes indicate sizes outside the method's achieved range.}
+\caption{Matched average set size comparison: $\texttt{CCV}_{\mathrm{exp}} \downarrow$ linearly interpolated across $\alpha \in [0.02, 0.25]$ (13 real datasets, excluding \texttt{synthetic\_gmm}; 20 seeds). Dashes indicate sizes outside the method's achieved range.}
 \label{tab:matched_size}
 \footnotesize
 \setlength{\tabcolsep}{6pt}
@@ -421,11 +421,11 @@ Target Size & \texttt{SS-MCP-CDF} & \texttt{MCP-smax} & \texttt{MCP} (exact) & \
 
 A post-hoc split at $\alpha = 0.10$ by minimum test class count separates finite-test-sample effects: on the 8 real datasets with $\min_c n_{\mathrm{test},c} \ge 10$, \texttt{SS-MCP-CDF} records the lowest $\texttt{CCV}_{\mathrm{exp}} = 0.0055$ (per-seed $\texttt{CCV} = 0.0433$, size $1.2922$), compared with $0.0079$ for \texttt{MCP}/\texttt{MCP-smax}/\texttt{MCP-cap} (size $1.2763$), $0.0418$ for \texttt{FuzzyCCP}, and $0.0871$--$0.1620$ for \texttt{Interp-Q}. On the 5 real datasets with $\min_c n_{\mathrm{test},c} < 10$, exact \texttt{MCP} achieves $0.0129$ (size $4.5296$), \texttt{SS-MCP-CDF} $0.0305$ (size $3.8538$), \texttt{MCP-smax} $0.0376$ (size $3.5685$), \texttt{FuzzyCCP} $0.0567$ (size $4.6524$), \texttt{MCP-cap} $0.1582$, and \texttt{Interp-Q} $0.5499$--$0.6214$.
 
-To isolate small-calibration behavior from small-test noise, Table~\ref{tab:decoupled} evaluates a decoupled protocol on 5 real datasets with $\ge 30$ test samples per class while subsampling one class's calibration count to $n_{\mathrm{cal,scarce}} \in \{3, 5, 10\}$ (20 seeds, $\alpha = 0.10$). \texttt{SS-MCP-CDF} achieves the lowest \texttt{CCV} at $n_c = 3$ ($0.0328$) and $n_c = 10$ ($0.0484$), cutting average set size by 28--33\% relative to exact \texttt{MCP} at $n_c = 3, 5$, while \texttt{Interp-Q (0.50)} and \texttt{MCP-cap} under-cover the scarce class at every tested count. Fig.~\ref{fig:interp_q} plots both diagnostics.
+To isolate small-calibration behavior from small-test noise, Table~\ref{tab:decoupled} evaluates a decoupled protocol on the 5 real datasets with $\ge 30$ test samples per class (\texttt{satimage}, \texttt{segment}, \texttt{digits}, \texttt{cmc}, and \texttt{breast\_cancer}) while subsampling one class's calibration count to $n_{\mathrm{cal,scarce}} \in \{3, 5, 10, 15, 25\}$ (20 seeds, $\alpha = 0.10$). \texttt{SS-MCP-CDF} achieves the lowest \texttt{CCV} at $n_c = 3$ ($0.0328$, set size $1.3890$: $28.0\%$ smaller than exact \texttt{MCP} at $1.9282$, and $1.1\%$ smaller than \texttt{MCP-smax} at $1.4041$) and at $n_c = 10$ ($0.0484$ vs.\ $0.0568$ for \texttt{MCP}). At $n_c = 5$, \texttt{MCP-smax} and exact \texttt{MCP} achieve lower \texttt{CCV} ($0.0374$ vs.\ $0.0453$), while \texttt{SS-MCP-CDF} gives tighter calibration ($0.9442$ vs.\ $0.9910$) and smaller sets ($1.2918$ vs.\ $1.4018$ for \texttt{MCP-smax}, $33.0\%$ smaller than exact \texttt{MCP}). At $n_c = 15$ and $25$, \texttt{MCP} (exact, \texttt{smax}, and \texttt{cap}) achieves lower \texttt{CCV} ($0.0422$ vs.\ $0.0469$; $0.0517$ vs.\ $0.0533$) while \texttt{SS-MCP-CDF} produces slightly smaller sets ($1.2582$ vs.\ $1.2807$; $1.2410$ vs.\ $1.2578$). \texttt{Interp-Q (0.50)} and \texttt{MCP-cap} under-cover the scarce class at $n_c \in \{3, 5\}$ (and \texttt{Interp-Q} continues under-covering at $n_c = 10, 15, 25$). Fig.~\ref{fig:interp_q} plots both diagnostics.
 
 \begin{table*}[t]
 \centering
-\caption{Decoupled small-calibration, large-test evaluation ($\ge 30$ test samples per class, 5 real datasets, 20 seeds, $\alpha = 0.10$).}
+\caption{Decoupled small-calibration, large-test evaluation ($\ge 30$ test samples per class across \texttt{satimage}, \texttt{segment}, \texttt{digits}, \texttt{cmc}, and \texttt{breast\_cancer}; 20 seeds, $\alpha = 0.10$). Bold marks best \texttt{CCV} and smallest Avg.\ Size per $n_{\mathrm{cal,scarce}}$.}
 \label{tab:decoupled}
 \footnotesize
 \setlength{\tabcolsep}{7pt}
@@ -452,10 +452,22 @@ $n_{\mathrm{cal,scarce}}$ & Method & Scarce Class Cov (target $0.90$) & \texttt{
  & \texttt{MCP-cap} & 0.8237 (under) & 0.1198 & \textbf{1.2000} \\
 \midrule
 \multirow{4}{*}{10}
- & \textbf{\texttt{SS-MCP-CDF}} & \textbf{0.9236} & \textbf{0.0484} & 1.2595 \\
+ & \textbf{\texttt{SS-MCP-CDF}} & 0.9236 & \textbf{0.0484} & 1.2595 \\
  & \texttt{MCP} (exact / \texttt{smax} / \texttt{cap}) & 0.9100 & 0.0568 & 1.2511 \\
  & \texttt{FuzzyCCP} & 0.9117 & 0.0673 & 1.2722 \\
  & \texttt{Interp-Q (0.50)} & 0.8506 (under) & 0.0912 & \textbf{1.1931} \\
+\midrule
+\multirow{4}{*}{15}
+ & \texttt{SS-MCP-CDF} & 0.9144 & 0.0469 & 1.2582 \\
+ & \texttt{MCP} (exact / \texttt{smax} / \texttt{cap}) & 0.9391 & \textbf{0.0422} & 1.2807 \\
+ & \texttt{FuzzyCCP} & 0.9096 & 0.0645 & 1.2645 \\
+ & \texttt{Interp-Q (0.50)} & 0.8600 (under) & 0.0845 & \textbf{1.1999} \\
+\midrule
+\multirow{4}{*}{25}
+ & \texttt{SS-MCP-CDF} & 0.9032 & 0.0533 & 1.2410 \\
+ & \texttt{MCP} (exact / \texttt{smax} / \texttt{cap}) & 0.9185 & \textbf{0.0517} & 1.2578 \\
+ & \texttt{FuzzyCCP} & 0.8919 (under) & 0.0729 & 1.2517 \\
+ & \texttt{Interp-Q (0.50)} & 0.8532 (under) & 0.0878 & \textbf{1.2008} \\
 \bottomrule
 \end{tabular}
 }}
@@ -469,7 +481,7 @@ $n_{\mathrm{cal,scarce}}$ & Method & Scarce Class Cov (target $0.90$) & \texttt{
 \end{figure*}
 
 \subsection{RQ2: Label-Shift Resilience}
-Exp~2 (10 datasets, 20 seeds, $\alpha = 0.10$, Fig.~\ref{fig:rq2}) evaluates pure label shift across five regimes. Unweighted \texttt{SS-MCP-CDF} remains naturally shift-invariant: on \texttt{uniform} shift, \texttt{SCP} marginal coverage falls to $0.7671$ (gap $0.1404$, $\texttt{CCV} = 0.4722$), while unweighted \texttt{SS-MCP-CDF} maintains marginal coverage $0.9151$ and $\texttt{CCV} = 0.1099$. On the 9 real Exp~2 datasets (10 seeds) with the corrected target-prior weighting in Algorithm~\ref{alg:ss_mcp_cdf} Line~4 ($w_{\mathrm{ref},i} \propto \hat{\pi}_{\mathrm{test}}(Y_i)/n_{Y_i}$), unweighted \texttt{SS-MCP-CDF} achieves lower \texttt{CCV} than the corrected label-shift variant on both \texttt{minor\_surge\_5x} ($0.0709$ vs.\ $0.0866$) and \texttt{uniform} ($0.0751$ vs.\ $0.0826$). For prior estimation itself, \texttt{BCTS-MLLS} (mean $T = 1.6900$) reduces raw TV error relative to scalar \texttt{TS-MLLS} ($T = 1.7239$) on all five shifts, while uncalibrated \texttt{MLLS} achieves lower TV error than \texttt{BCTS-MLLS} on the three milder regimes (\texttt{minor\_drop\_0.2x}: $0.0429$ vs.\ $0.0636$; \texttt{iid}: $0.0471$ vs.\ $0.0705$; \texttt{minor\_surge\_2.5x}: $0.0677$ vs.\ $0.0723$) and \texttt{BCTS-MLLS} leads under stronger shifts (\texttt{minor\_surge\_5x}: $0.0885$ vs.\ $0.0990$; \texttt{uniform}: $0.1268$ vs.\ $0.1448$). Table~\ref{tab:exp2} summarizes the main Exp~2 metrics.
+Exp~2 (Table~\ref{tab:exp2} and Fig.~\ref{fig:rq2}) evaluates pure label shift across five regimes on the 10-dataset, 20-seed benchmark (using the original macro-LS scaling in \texttt{exp2\_summary.csv}). Unweighted \texttt{SS-MCP-CDF} remains naturally shift-invariant: on \texttt{uniform} shift, \texttt{SCP} marginal coverage falls to $0.7671$ (gap $0.1404$, $\texttt{CCV} = 0.4722$), while unweighted \texttt{SS-MCP-CDF} maintains marginal coverage $0.9151$ and $\texttt{CCV} = 0.1099$. To verify the corrected target-prior weighting in Algorithm~\ref{alg:ss_mcp_cdf} Line~4 ($w_{\mathrm{ref},i} \propto \hat{\pi}_{\mathrm{test}}(Y_i)/n_{Y_i}$), a separate ablation on the 9 real Exp~2 datasets (excluding \texttt{synthetic\_gmm}, 10 seeds, \texttt{p2\_ls\_line4\_fix.csv}) confirms that unweighted \texttt{SS-MCP-CDF} still achieves lower \texttt{CCV} than the corrected label-shift variant on both \texttt{minor\_surge\_5x} ($0.0709$ vs.\ $0.0866$) and \texttt{uniform} ($0.0751$ vs.\ $0.0826$). For prior estimation itself, \texttt{BCTS-MLLS} (mean $T = 1.6900$) reduces raw TV error relative to scalar \texttt{TS-MLLS} ($T = 1.7239$) on all five shifts, while uncalibrated \texttt{MLLS} achieves lower TV error than \texttt{BCTS-MLLS} on the three milder regimes (\texttt{minor\_drop\_0.2x}: $0.0429$ vs.\ $0.0636$; \texttt{iid}: $0.0471$ vs.\ $0.0705$; \texttt{minor\_surge\_2.5x}: $0.0677$ vs.\ $0.0723$) and \texttt{BCTS-MLLS} leads under stronger shifts (\texttt{minor\_surge\_5x}: $0.0885$ vs.\ $0.0990$; \texttt{uniform}: $0.1268$ vs.\ $0.1448$).
 
 \begin{table*}[t]
 \centering
@@ -625,7 +637,7 @@ $\infty$ & 0.5198 & 0.5198 & 0.1634 & 0.1634 \\
 \label{fig:ablations}
 \end{figure*}
 
-In the Pareto sweep (Exp~4c, 14 datasets, 10 seeds, $\alpha \in [0.02, 0.25]$, Fig.~\ref{fig:pareto}), \texttt{SS-MCP-CDF} traces the lower frontier across $\alpha \in [0.02, 0.20]$ in both $(\mathrm{avg.\ size}, \texttt{CCV})$ and $(\mathrm{marg.\ cov}, \texttt{CCV})$. At $\alpha = 0.10$, it records $\texttt{CCV} = 0.0933$ at $\mathrm{avg.\ size} = 2.1958$ ($\mathrm{marg.\ cov} = 0.9203$), outperforming \texttt{SCP} ($0.4471$ at $1.4620$), \texttt{RarePoolCP} ($0.2106$ at $1.9168$), \texttt{MCP-cap} ($0.1560$ at $1.9080$), and \texttt{MCP-smax} ($0.1117$ at $2.0689$). Per split at $\alpha = 0.10$ (14 datasets), \texttt{SS-MCP-CDF} calibrates in $0.1865\,\mathrm{ms}$ ($16.5\times$ faster than \texttt{ClusteredCP} at $3.0746\,\mathrm{ms}$, $12.6\times$ faster than \texttt{SS-MCP (CV)} at $2.3471\,\mathrm{ms}$, and $3.0\times$ faster than \texttt{FuzzyCCP} at $0.5678\,\mathrm{ms}$). Fig.~\ref{fig:runtime_tv} pairs runtime with empirical minority total-variation diagnostics.
+In the Pareto sweep (Exp~4c, 14 datasets, 10 seeds, $\alpha \in [0.02, 0.25]$, Fig.~\ref{fig:pareto}), which complements Fig.~\ref{fig:interp_q}(a) by adding the marginal-coverage axis and full 14-dataset per-seed frontier, \texttt{SS-MCP-CDF} traces the lower frontier across $\alpha \in [0.02, 0.20]$ in both $(\mathrm{avg.\ size}, \texttt{CCV})$ and $(\mathrm{marg.\ cov}, \texttt{CCV})$. At $\alpha = 0.10$, it records $\texttt{CCV} = 0.0933$ at $\mathrm{avg.\ size} = 2.1958$ ($\mathrm{marg.\ cov} = 0.9203$), outperforming \texttt{SCP} ($0.4471$ at $1.4620$), \texttt{RarePoolCP} ($0.2106$ at $1.9168$), \texttt{MCP-cap} ($0.1560$ at $1.9080$), and \texttt{MCP-smax} ($0.1117$ at $2.0689$). Per split at $\alpha = 0.10$ (14 datasets), \texttt{SS-MCP-CDF} calibrates in $0.1865\,\mathrm{ms}$ ($16.5\times$ faster than \texttt{ClusteredCP} at $3.0746\,\mathrm{ms}$, $12.6\times$ faster than \texttt{SS-MCP (CV)} at $2.3471\,\mathrm{ms}$, and $3.0\times$ faster than \texttt{FuzzyCCP} at $0.5678\,\mathrm{ms}$). Fig.~\ref{fig:runtime_tv} pairs runtime with empirical minority total-variation diagnostics.
 
 \begin{figure*}[t]
 \centering
