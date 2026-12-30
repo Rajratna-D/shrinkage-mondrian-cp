@@ -1,0 +1,260 @@
+[
+  {
+    "name": "yeast",
+    "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/yeast/yeast.data",
+    "n_samples": 1484,
+    "n_features": 8,
+    "n_classes": 10,
+    "class_counts": {
+      "CYT": 463,
+      "ERL": 5,
+      "EXC": 35,
+      "ME1": 44,
+      "ME2": 51,
+      "ME3": 163,
+      "MIT": 244,
+      "NUC": 429,
+      "POX": 20,
+      "VAC": 30
+    },
+    "dropped_tiny_classes": {},
+    "min_class_count": 5,
+    "max_class_count": 463,
+    "imbalance_ratio": 92.6,
+    "file": "yeast.npz"
+  },
+  {
+    "name": "ecoli",
+    "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/ecoli/ecoli.data",
+    "n_samples": 327,
+    "n_features": 7,
+    "n_classes": 5,
+    "class_counts": {
+      "cp": 143,
+      "im": 77,
+      "imU": 35,
+      "om": 20,
+      "pp": 52
+    },
+    "dropped_tiny_classes": {
+      "omL": 5,
+      "imL": 2,
+      "imS": 2
+    },
+    "min_class_count": 20,
+    "max_class_count": 143,
+    "imbalance_ratio": 7.15,
+    "file": "ecoli.npz"
+  },
+  {
+    "name": "glass",
+    "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/glass/glass.data",
+    "n_samples": 214,
+    "n_features": 9,
+    "n_classes": 6,
+    "class_counts": {
+      "1": 70,
+      "2": 76,
+      "3": 17,
+      "5": 13,
+      "6": 9,
+      "7": 29
+    },
+    "dropped_tiny_classes": {},
+    "min_class_count": 9,
+    "max_class_count": 76,
+    "imbalance_ratio": 8.44,
+    "file": "glass.npz"
+  },
+  {
+    "name": "wine_quality_red",
+    "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/wine-quality/winequality-red.csv",
+    "n_samples": 1599,
+    "n_features": 11,
+    "n_classes": 6,
+    "class_counts": {
+      "3": 10,
+      "4": 53,
+      "5": 681,
+      "6": 638,
+      "7": 199,
+      "8": 18
+    },
+    "dropped_tiny_classes": {},
+    "min_class_count": 10,
+    "max_class_count": 681,
+    "imbalance_ratio": 68.1,
+    "file": "wine_quality_red.npz"
+  },
+  {
+    "name": "wine_quality_white",
+    "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/wine-quality/winequality-white.csv",
+    "n_samples": 4893,
+    "n_features": 11,
+    "n_classes": 6,
+    "class_counts": {
+      "3": 20,
+      "4": 163,
+      "5": 1457,
+      "6": 2198,
+      "7": 880,
+      "8": 175
+    },
+    "dropped_tiny_classes": {
+      "9": 5
+    },
+    "min_class_count": 20,
+    "max_class_count": 2198,
+    "imbalance_ratio": 109.9,
+    "file": "wine_quality_white.npz"
+  },
+  {
+    "name": "car",
+    "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/car/car.data",
+    "n_samples": 1728,
+    "n_features": 21,
+    "n_classes": 4,
+    "class_counts": {
+      "acc": 384,
+      "good": 69,
+      "unacc": 1210,
+      "vgood": 65
+    },
+    "dropped_tiny_classes": {},
+    "min_class_count": 65,
+    "max_class_count": 1210,
+    "imbalance_ratio": 18.62,
+    "file": "car.npz"
+  },
+  {
+    "name": "cmc",
+    "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/cmc/cmc.data",
+    "n_samples": 1473,
+    "n_features": 9,
+    "n_classes": 3,
+    "class_counts": {
+      "1": 629,
+      "2": 333,
+      "3": 511
+    },
+    "dropped_tiny_classes": {},
+    "min_class_count": 333,
+    "max_class_count": 629,
+    "imbalance_ratio": 1.89,
+    "file": "cmc.npz"
+  },
+  {
+    "name": "haberman",
+    "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/haberman/haberman.data",
+    "n_samples": 306,
+    "n_features": 3,
+    "n_classes": 2,
+    "class_counts": {
+      "1": 225,
+      "2": 81
+    },
+    "dropped_tiny_classes": {},
+    "min_class_count": 81,
+    "max_class_count": 225,
+    "imbalance_ratio": 2.78,
+    "file": "haberman.npz"
+  },
+  {
+    "name": "balance_scale",
+    "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/balance-scale/balance-scale.data",
+    "n_samples": 625,
+    "n_features": 4,
+    "n_classes": 3,
+    "class_counts": {
+      "B": 49,
+      "L": 288,
+      "R": 288
+    },
+    "dropped_tiny_classes": {},
+    "min_class_count": 49,
+    "max_class_count": 288,
+    "imbalance_ratio": 5.88,
+    "file": "balance_scale.npz"
+  },
+  {
+    "name": "segment",
+    "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/statlog/segment/segment.dat",
+    "n_samples": 2310,
+    "n_features": 18,
+    "n_classes": 7,
+    "class_counts": {
+      "1": 330,
+      "2": 330,
+      "3": 330,
+      "4": 330,
+      "5": 330,
+      "6": 330,
+      "7": 330
+    },
+    "dropped_tiny_classes": {},
+    "min_class_count": 330,
+    "max_class_count": 330,
+    "imbalance_ratio": 1.0,
+    "file": "segment.npz"
+  },
+  {
+    "name": "satimage",
+    "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/statlog/satimage/",
+    "n_samples": 6435,
+    "n_features": 36,
+    "n_classes": 6,
+    "class_counts": {
+      "1": 1533,
+      "2": 703,
+      "3": 1358,
+      "4": 626,
+      "5": 707,
+      "7": 1508
+    },
+    "dropped_tiny_classes": {},
+    "min_class_count": 626,
+    "max_class_count": 1533,
+    "imbalance_ratio": 2.45,
+    "file": "satimage.npz"
+  },
+  {
+    "name": "breast_cancer",
+    "source": "sklearn:breast_cancer",
+    "n_samples": 569,
+    "n_features": 30,
+    "n_classes": 2,
+    "class_counts": {
+      "0": 212,
+      "1": 357
+    },
+    "dropped_tiny_classes": {},
+    "min_class_count": 212,
+    "max_class_count": 357,
+    "imbalance_ratio": 1.68,
+    "file": "breast_cancer.npz"
+  },
+  {
+    "name": "digits",
+    "source": "sklearn:digits",
+    "n_samples": 1797,
+    "n_features": 61,
+    "n_classes": 10,
+    "class_counts": {
+      "0": 178,
+      "1": 182,
+      "2": 177,
+      "3": 183,
+      "4": 181,
+      "5": 182,
+      "6": 181,
+      "7": 179,
+      "8": 174,
+      "9": 180
+    },
+    "dropped_tiny_classes": {},
+    "min_class_count": 174,
+    "max_class_count": 183,
+    "imbalance_ratio": 1.05,
+    "file": "digits.npz"
+  }
+]
