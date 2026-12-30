@@ -1,0 +1,681 @@
+\documentclass[sn-mathphys-num]{sn-jnl}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{multirow}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{remark}{Remark}
+
+\raggedbottom
+
+\begin{document}
+
+\title[Macro-Equalized Shrinkage Mondrian Conformal Prediction]{Distribution-Space Macro-Equalized Shrinkage for Small-Sample Mondrian Conformal Prediction on Imbalanced Tabular Data}
+
+\author*[1]{\fnm{Rajratna} \sur{Dhiwar}}\email{dhiwarrajratna89@gmail.com}
+% ORCID: 0009-0006-3128-9873
+
+\affil*[1]{\orgname{Independent Researcher}, \orgaddress{\city{Pune}, \state{Maharashtra}, \country{India}}}
+
+\abstract{Mondrian (classwise) conformal prediction provides finite-sample class-conditional coverage under exchangeability, but when per-class calibration counts $n_c$ are small relative to $1/\alpha$, its quantiles become undefined ($+\infty$) and produce trivial full-label sets. Marginal split conformal prediction (\texttt{SCP}) preserves average coverage at $1-\alpha$ while under-covering minority classes. Existing pooling and interpolation methods target high-cardinality vision benchmarks more than low-to-moderate cardinality imbalanced tabular problems ($K = 2$--$10$). We introduce \texttt{SS-MCP-CDF}, a closed-form distribution-space shrinkage method that mixes each class's empirical nonconformity cumulative distribution function (CDF) with a macro-equalized reference using weight $w_c = n_c/(n_c+\kappa)$ and default $\kappa = 1/\alpha$. Using the weight-dominance test weight $t_c = \max_i a_{c,i}$, \texttt{SS-MCP-CDF} recovers exact Mondrian CP at $\kappa = 0$ and satisfies a finite-sample class-conditional total-variation (TV) coverage lower bound via Barber et al.\ for all $\kappa \ge 0$; empirically, the bound is non-vacuous on 11 of 13 real datasets. Across 14 tabular datasets ($\alpha = 0.10$), \texttt{SS-MCP-CDF} achieves worst-class coverage violation $\texttt{CCV} = 0.0859 \pm 0.0785$ in $0.1865\,\mathrm{ms}$ ($16.5\times$ faster than \texttt{ClusteredCP}), lower than all eight regularized and pooled baselines (exact \texttt{MCP}: $0.0605$ with larger sets). In matched-set-size evaluation across 13 real datasets, \texttt{SS-MCP-CDF} achieves the lowest expected violation $\texttt{CCV}_{\mathrm{exp}}$ at sizes $1.5$--$2.0$, outperforming \texttt{Interp-Q}, \texttt{FuzzyCCP}, \texttt{MCP-cap}, \texttt{MCP-smax}, and exact \texttt{MCP}. In decoupled small-calibration, large-test evaluation ($\ge 30$ test samples per class), \texttt{SS-MCP-CDF} achieves the lowest \texttt{CCV} at $n_c = 3$ and $10$ with 28--33\% smaller sets than exact \texttt{MCP} at $n_c = 3, 5$. A $2\times 2$ factorial ablation isolates independent gains from CDF pooling and macro-equalization. Under pure label shift, unweighted \texttt{SS-MCP-CDF} resists distribution shift naturally and outperforms corrected target-prior label-shift variants.}
+
+\keywords{Conformal prediction, Mondrian prediction, class imbalance, tabular classification, selective abstention, total variation distance}
+
+\maketitle
+
+% =========================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Conformal prediction constructs prediction sets $\mathcal{C}(X) \subseteq \{0,\dots,K-1\}$ with distribution-free, finite-sample coverage guarantees under exchangeability~\cite{vovk2005algorithmic,angelopoulos2023gentle}. Split (inductive) conformal prediction (\texttt{SCP}) separates model training from calibration~\cite{papadopoulos2002inductive,lei2018distribution} to guarantee marginal coverage $\mathbb{P}(Y \in \mathcal{C}(X)) \ge 1-\alpha$. On imbalanced datasets, marginal validity allows a classifier to meet the target on average by covering majority classes well above $1-\alpha$ while under-covering minority classes.
+
+Mondrian (classwise) conformal prediction (\texttt{MCP}) addresses this disparity by computing a separate finite-sample quantile $\hat{q}_c$ for each class $c \in \{0,\dots,K-1\}$~\cite{vovk2003mondrian,lofstrom2015bias}. Whenever a minority class satisfies $\lceil(n_c+1)(1-\alpha)\rceil > n_c$ (for example, $n_c < 9$ at $\alpha = 0.10$), exact \texttt{MCP} returns $\hat{q}_c = +\infty$ and outputs the trivial all-label set $\{0,\dots,K-1\}$ whenever class $c$ is evaluated. Capping the undefined quantile at the empirical class maximum (\texttt{MCP-cap}) keeps sets finite but relies on a noisy extreme order statistic when $n_c$ is very small, whereas capping at the global calibration maximum (\texttt{MCP-smax}) avoids extreme tail misses at the cost of larger sets.
+
+Recent classwise conformal methods mitigate small-$n_c$ instability primarily in high-cardinality computer vision ($K = 100$--$8{,}142$). \texttt{ClusteredCP}~\cite{ding2023class} embeds classes by their score quantiles and pools classes within $k$-means clusters; $k$-CCP~\cite{shi2024kccp} (extended by RC3P~\cite{shi2024rc3p}) uses top-$k$ label rank calibration; \texttt{FuzzyCCP}~\cite{ding2025longtailed} softens classwise CP using similarity-weighted calibration samples while preserving finite-sample marginal validity (alongside the linear threshold-interpolation baseline \texttt{Interp-Q}); and TACP/sTACP~\cite{liu2025tacp} reweight head and tail classes. Beyond disjoint partitions, Kandinsky CP~\cite{bairaktari2025kandinsky} generalizes conditional coverage to overlapping fractional groups, and Bayes-assisted shrinkage (RoBAS)~\cite{ashouritaklimi2026robas} adapts regression scores between priors and a non-informative baseline. On imbalanced tabular datasets, cardinality is typically low to moderate ($K = 2$--$10$) while calibration counts remain severely skewed ($n_c \le 30$). With few classes, clustering often reduces to a single fallback pool and top-$k$ truncation has little effect on set size. Real-world tabular shifts (such as the domain, subpopulation, and covariate shifts cataloged in TableShift~\cite{gardner2023tableshift}) also frequently correlate with label-distribution shifts, which degrade marginal \texttt{SCP} unless importance weights are applied~\cite{tibshirani2019conformal,podkopaev2021distribution}.
+
+Inspired by classical shrinkage estimation~\cite{james1961estimation}, we study sample-size-adaptive shrinkage for Mondrian conformal prediction on imbalanced tabular classification. We ask three questions:
+\begin{itemize}
+    \item \textbf{RQ1 (Small-sample stability vs.\ efficiency):} Does sample-size-adaptive shrinkage in quantile space (\texttt{SS-MCP}) or distribution space (\texttt{SS-MCP-CDF}) reduce worst-class coverage violation (\texttt{CCV}) relative to \texttt{SCP}, \texttt{MCP-cap}, \texttt{MCP-smax}, \texttt{RarePoolCP}, \texttt{ClusteredCP}, \texttt{FuzzyCCP}, and \texttt{Interp-Q} at matched set sizes?
+    \item \textbf{RQ2 (Label-shift resilience):} When test priors shift relative to calibration priors, how does unweighted \texttt{SS-MCP-CDF} compare against prior-ratio-adaptive shrinkage (\texttt{SS-MCP-LS}) with \texttt{MLLS}, \texttt{TS-MLLS}, \texttt{BCTS-MLLS}, or \texttt{BBSE}, and against label-shift-weighted CP (\texttt{LS-WCP})?
+    \item \textbf{RQ3 (Generalization and selective abstention):} Do empirical rankings persist across classifier families, nonconformity scores (\texttt{LAC}, \texttt{APS}, \texttt{RAPS}), and selective abstention budgets ($|\mathcal{C}(x)| \in \{1,\dots,m\}$)?
+\end{itemize}
+
+Our contributions are:
+\begin{enumerate}
+    \item \textbf{Distribution-space shrinkage (\texttt{SS-MCP-CDF}):} A closed-form pooling estimator mixing each class's empirical nonconformity CDF with a macro-equalized reference CDF using $w_c = n_c/(n_c+\kappa)$ (default $\kappa = 1/\alpha$) and weight-dominance test weight $t_c = \max_i a_{c,i}$.
+    \item \textbf{Finite-sample coverage bound (Proposition~\ref{prop:tv_bound}):} Via Barber et al.~\cite{barber2023conformal}, a class-conditional TV coverage lower bound valid for all $\kappa \ge 0$ that recovers exact Mondrian validity at $\kappa = 0$ and is non-vacuous on 11 of 13 real datasets, paired with marginal coverage (Corollary~\ref{cor:marginal}) and effective-sample-size diagnostics (Corollary~\ref{cor:ess}).
+    \item \textbf{Unconfounded benchmark and diagnostics:} Evaluations across 14 tabular datasets~\cite{kelly2023uci,pedregosa2011scikit}, 5 label-shift regimes, 4 classifiers, 3 scores, a $2\times 2$ factorial ablation (identical $s_{\max}$ cap), a fixed-cohort budget sweep, matched-set-size comparisons against \texttt{Interp-Q}, and decoupled small-calibration, large-test evaluation ($\ge 30$ test points per class).
+\end{enumerate}
+
+% =========================================================================
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Conformal Prediction Foundations and Score Functions}
+Split conformal prediction computes a single nonconformity threshold from a held-out calibration set~\cite{papadopoulos2002inductive,lei2018distribution,angelopoulos2023gentle}. Exact object-conditional coverage is unattainable in general without trivial sets~\cite{vovk2012conditional}. This drives label-conditional (Mondrian) partitioning~\cite{vovk2003mondrian}, which reduces classwise coverage bias under imbalance~\cite{lofstrom2015bias}. Set-size efficiency depends on the nonconformity score: Least Ambiguous Set-Valued Classifiers (\texttt{LAC}) use $s(x,y) = 1 - \hat{p}(y \mid x)$~\cite{sadinle2019least}; Adaptive Prediction Sets (\texttt{APS}) sum ranked probabilities with a randomized tie-breaker~\cite{romano2020classification}; Regularized APS (\texttt{RAPS}) penalizes tail ranks~\cite{angelopoulos2021uncertainty}; and Sorted APS (\texttt{SAPS}) suppresses miscalibrated probability values beyond the top class~\cite{huang2024conformal}.
+
+\subsection{Classwise, Long-Tailed, and Shrinkage Conformal Prediction}
+To prevent trivial all-label sets when $n_c$ is small, \texttt{ClusteredCP}~\cite{ding2023class} pools classes with similar empirical score-quantile embeddings via $k$-means clustering. We distinguish this embedding-based method from \texttt{RarePoolCP}, which groups all classes with $n_c < \lceil 1/\alpha \rceil$ into one shared bucket. For long-tailed vision tasks, Ding et al.~\cite{ding2025longtailed} introduced Prevalence-Adjusted Softmax (\texttt{PAS}), linear threshold interpolation (\texttt{Interp-Q}), and \texttt{FuzzyCCP}, which weights calibration samples via class similarity kernels while retaining a finite-sample \emph{marginal} $1-\alpha$ coverage guarantee. Rank-based $k$-CCP~\cite{shi2024kccp} (superseded and extended by NeurIPS 2024 RC3P~\cite{shi2024rc3p}) restricts candidate labels to top-$k$ predictions before applying classwise thresholds, while TACP and Soft TACP~\cite{liu2025tacp} reweight head and tail classes. Beyond disjoint class partitions, Kandinsky CP~\cite{bairaktari2025kandinsky} extends conditional coverage to overlapping fractional groups defined jointly on covariates and labels. Drawing on classical shrinkage~\cite{james1961estimation}, RoBAS~\cite{ashouritaklimi2026robas} applies Bayes-assisted shrinkage to conformal regression scores under covariate shift. Table~\ref{tab:lit_comparison} contrasts these methods with \texttt{SS-MCP-CDF}.
+
+\begin{table*}[t]
+\centering
+\caption{Comparison of closest prior methods and this study.}
+\label{tab:lit_comparison}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+{\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Method / Work & Setting & Core Mechanism & Guarantee & Small-$n_c$ Tabular Trade-off \\
+\midrule
+\texttt{MCP}~\cite{vovk2003mondrian,lofstrom2015bias} & Classwise CP & Per-class quantile $\hat{q}_c$ & Exact classwise & $+\infty$ when $\lceil(n_c+1)(1-\alpha)\rceil > n_c$ \\
+\texttt{ClusteredCP}~\cite{ding2023class} & Many-class vision & Quantile-embedding $k$-means & Approx.\ classwise & Coarse clusters at small $K$ \\
+$k$-CCP / RC3P~\cite{shi2024kccp,shi2024rc3p} & Imbalanced multi-class & Top-$k$ rank calibration & Classwise (with rank) & Limited leverage when $K = 2$--$10$ \\
+\texttt{FuzzyCCP} / \texttt{Interp-Q}~\cite{ding2025longtailed} & Long-tailed vision & Similarity CP / linear interp. & Marginal $1-\alpha$ & Over-coverage or under-coverage at small $K$ \\
+Kandinsky CP~\cite{bairaktari2025kandinsky} & Joint $(X,Y)$ groups & Overlapping fractional groups & High-prob.\ cond. & Targets overlapping groups, not small $n_c$ \\
+RoBAS~\cite{ashouritaklimi2026robas} & Regression + cov.\ shift & Bayes-assisted shrinkage & Marginal & Regression only, not classwise \\
+\texttt{LS-WCP}~\cite{tibshirani2019conformal,podkopaev2021distribution} & Label shift & Ratio-weighted marginal quant. & Target marginal & Does not protect small $n_c$ \\
+\texttt{LSA} / Conformal Bayes~\cite{lee2026lsa,choi2026conformal} & Label shift & Bayesian tilting / calibration & Label-shift adapted & Bayesian setup; no small-$n_c$ shrinkage \\
+\textbf{\texttt{SS-MCP-CDF} (ours)} & Imbalanced tabular & Macro-ref.\ CDF pooling ($w_c$) & Prop.~\ref{prop:tv_bound} TV bound & Slight marg.\ over-coverage ($0.9227$ at $\alpha{=}0.10$) \\
+\bottomrule
+\end{tabular}
+}}
+\end{table*}
+
+\subsection{Label Shift Estimation and Non-Exchangeable CP}
+Under label shift, $P_{\mathrm{test}}(Y) \neq P_{\mathrm{cal}}(Y)$ while $P(X \mid Y)$ remains fixed. Target class priors can be estimated from unlabeled test predictions via expectation--maximization (EM) Maximum Likelihood Label Shift (\texttt{MLLS})~\cite{saerens2002adjusting}, Black-Box Shift Estimation (\texttt{BBSE})~\cite{lipton2018detecting}, regularized least squares (RLLS)~\cite{azizzadenesheli2019regularized}, or \texttt{MLLS} paired with bias-corrected temperature scaling (\texttt{BCTS})~\cite{alexandari2020maximum,garg2020unified}. To restore predictive validity under shift, Tibshirani et al.~\cite{tibshirani2019conformal} introduced weighted exchangeability quantiles, Podkopaev and Ramdas~\cite{podkopaev2021distribution} applied importance reweighting to label shift, and Barber et al.~\cite{barber2023conformal} established total-variation coverage bounds for arbitrary violations of exchangeability. Recent Bayesian approaches include Label-Shift-Adjusted Bayesian Scores (\texttt{LSA})~\cite{lee2026lsa} and conformal Bayes comparisons under label shift~\cite{choi2026conformal}.
+
+\subsection{Selective Classification and Tabular Context}
+Selective classification abstains on uncertain inputs to reduce error on accepted predictions~\cite{geifman2017selective}, linking naturally to risk-controlling prediction sets~\cite{bates2021distribution} and Conformal Risk Control~\cite{angelopoulos2024conformal}. On typical medium-sized tabular benchmarks, tree-based models remain competitive with neural networks~\cite{grinsztajn2022tree}, and temperature scaling diagnostics~\cite{guo2017calibration} illustrate how miscalibrated probabilities interact with downstream uncertainty estimates. Multi-dataset comparisons use UCI~\cite{kelly2023uci} and \texttt{scikit-learn}~\cite{pedregosa2011scikit} benchmarks and follow the non-parametric Friedman and Wilcoxon protocol of Dem\v{s}ar~\cite{demsar2006statistical} with Holm--Bonferroni correction~\cite{holm1979simple}.
+
+% =========================================================================
+\section{Methodology}
+\label{sec:method}
+
+Let $\mathcal{D}_{\mathrm{cal}} = \{(X_i, Y_i)\}_{i=1}^{n}$ be a held-out calibration set with $Y_i \in \{0,\dots,K-1\}$, class counts $n_c = \sum_{i=1}^n \mathbf{1}\{Y_i = c\}$, and nonconformity scores $S_i = s(X_i, Y_i)$. Given a pre-trained probabilistic classifier $\hat{p}(\cdot \mid x)$, we consider \texttt{LAC}~\cite{sadinle2019least}, \texttt{APS}~\cite{romano2020classification}, and \texttt{RAPS}~\cite{angelopoulos2021uncertainty}. For \texttt{APS} and \texttt{RAPS}, a single uniform variable $u_i \sim \mathrm{Uniform}(0,1)$ is shared across all candidate labels $y \in \{0,\dots,K-1\}$ for sample $i$.
+
+\subsection{Finite-Sample Unweighted and Weighted Quantiles}
+For unweighted split conformal prediction, the standard finite-sample quantile of a score vector $s = (s_1,\dots,s_m)$ at miscoverage level $\alpha \in (0,1)$ is
+\begin{equation}
+Q(s; \alpha) = s_{(k)}, \qquad k = \bigl\lceil (m+1)(1-\alpha) - \varepsilon \bigr\rceil,
+\end{equation}
+returning $+\infty$ if $k > m$, with numerical tolerance $\varepsilon = 10^{-12}$. For weighted conformal prediction~\cite{tibshirani2019conformal} with nonnegative calibration weights $w = (w_1,\dots,w_n)$ and test weight $t \ge 0$, we define
+\begin{equation}
+Q_w(s, w; \alpha, t) = \inf\!\left\{ v \in \mathbb{R} : \frac{\sum_{i=1}^n w_i \mathbf{1}\{s_i \le v\}}{\sum_{i=1}^n w_i + t} \ge 1 - \alpha - \varepsilon \right\},
+\label{eq:wq}
+\end{equation}
+returning $+\infty$ if no finite $v$ satisfies the inequality.
+
+\subsection{Quantile-Space vs.\ Distribution-Space Shrinkage}
+Given a shrinkage hyperparameter $\kappa \ge 0$, each class $c$ receives a sample-size-adaptive weight
+\begin{equation}
+w_c = \frac{n_c}{n_c + \kappa} \in [0, 1].
+\label{eq:wc}
+\end{equation}
+Across all experiments we use the fixed, tuning-free default $\kappa = 1/\alpha$ (so $\kappa = 10$ at $\alpha = 0.10$, scaling as $1/\alpha$ in the Pareto sweep). Empirically, \texttt{SS-MCP-CDF} exhibits a flat sensitivity plateau over $\kappa \in [5, 20]$ (Exp~4a); practitioners seeking more conservative minority protection may lower $\kappa$ toward $5$, while those preferring tighter sets when $n_c$ is moderate may raise $\kappa$ toward $20$ or select $\kappa$ by inner cross-validation.
+
+\paragraph{Quantile-space shrinkage (\texttt{SS-MCP})}
+This variant linearly interpolates the class quantile and a reference threshold $\hat{q}_{\mathrm{ref},c}$:
+\begin{equation}
+\tilde{q}_c = w_c\,\hat{q}_{c,\mathrm{eff}} + (1 - w_c)\,\hat{q}_{\mathrm{ref},c},
+\end{equation}
+where $\hat{q}_{c,\mathrm{eff}}$ equals $Q(s_c; \alpha)$ if finite and falls back to $\max(s_c)$ (\texttt{class\_max}) or global $s_{\max}$ (in Exp~4a's $2\times 2$ factorial ablation). We evaluate \texttt{SS-MCP (auto)} ($\kappa = 1/\alpha$, \texttt{global} reference) and \texttt{SS-MCP (CV)} ($\kappa \in \{0, 2, 5, 10, 20, 50, 100\}$ chosen via 3-fold stratified inner CV strictly inside $\mathcal{D}_{\mathrm{cal}}$ minimizing $0.6\,\mathrm{CCV} + 0.4\,|\mathrm{Cov}_{\mathrm{macro}} - (1-\alpha)| + 0.02\,\overline{|\mathcal{C}|}/K$).
+
+\paragraph{Distribution-space CDF pooling (\texttt{SS-MCP-CDF})}
+\texttt{SS-MCP-CDF} pools the empirical nonconformity CDF directly:
+\begin{equation}
+\hat{F}_c(s) = w_c\,F_c(s) + (1 - w_c)\,F_{\mathrm{ref}}(s).
+\label{eq:cdf_pool}
+\end{equation}
+In our primary formulation, $F_{\mathrm{ref}} = F_{\mathrm{macro}}$ assigns equal total mass $1/K_{\mathrm{present}}$ to every class present in $\mathcal{D}_{\mathrm{cal}}$, so each calibration sample $i$ receives reference weight
+\begin{equation}
+w_{\mathrm{ref},i} = \frac{1}{K_{\mathrm{present}}\,n_{Y_i}}, \qquad \sum_{i=1}^{n} w_{\mathrm{ref},i} = 1.
+\label{eq:w_ref_macro}
+\end{equation}
+For each class $c$, \texttt{SS-MCP-CDF} computes the mixture weights and weight-dominance test weight
+\begin{equation}
+a_{c,i} = \frac{w_c}{n_c}\mathbf{1}\{Y_i = c\} + (1 - w_c)\,w_{\mathrm{ref},i}, \qquad t_c = \max_{1 \le i \le n} a_{c,i},
+\label{eq:mix_weights}
+\end{equation}
+and obtains the threshold $\hat{q}_c = Q_w(s_{\mathrm{cal}}, a_c; \alpha, t_c)$ (capped at $s_{\max} = \max_i s_i$ if infinite). Because $\sum_{i=1}^n a_{c,i} = 1$, the normalized calibration weights are $\tilde{w}_{c,i} = a_{c,i}/(1+t_c)$. Setting $t_c = \max_i a_{c,i}$ guarantees strict weight dominance ($a_{c,i} \le t_c$ for all $i$) across all $\kappa \ge 0$ and recovers exact Mondrian CP ($t_c = 1/n_c$, yielding $k = \lceil(n_c+1)(1-\alpha)\rceil$) at $\kappa = 0$. Across 13 real datasets (20 seeds, $\alpha = 0.10$), $0.0\%$ ($0/947$) of populated classes ($n_c \ge 20$) had $t_c$ dominated by a smaller class $j \neq c$, and the mean effective quantile level $(1-\alpha)(1+t_c)$ was $0.9114$ (maximum $0.9375$ versus target $0.900$).
+
+\subsection{Label-Shift Extensions (\texttt{LS-WCP} and \texttt{SS-MCP-LS})}
+Under label shift, let $\hat{\pi}_{\mathrm{cal}}(c) = n_c/n$ and let $\hat{\pi}_{\mathrm{test}}(c)$ be an unsupervised target-prior estimate obtained strictly from $\mathcal{D}_{\mathrm{cal}}$ and unlabeled test probabilities. We evaluate \texttt{MLLS} (EM algorithm~\cite{saerens2002adjusting}), \texttt{TS-MLLS} (scalar temperature $T > 0$ minimizing negative log-likelihood (NLL) strictly on $\mathcal{D}_{\mathrm{cal}}$ before \texttt{MLLS}), \texttt{BCTS-MLLS} (scalar $T > 0$ plus classwise bias vector $b \in \mathbb{R}^K$ fit strictly on $\mathcal{D}_{\mathrm{cal}}$ before \texttt{MLLS}~\cite{alexandari2020maximum}), and regularized \texttt{BBSE}~\cite{lipton2018detecting} via non-negative least squares. Clipped importance ratios are $\hat{r}_c = \min(\hat{\pi}_{\mathrm{test}}(c)/\hat{\pi}_{\mathrm{cal}}(c),\, 20)$.
+
+\texttt{LS-WCP} implements exact per-candidate-label weighting~\cite{tibshirani2019conformal}: for each candidate class $c$, it evaluates $Q_w(s_{\mathrm{cal}}, \hat{r}_{Y_{\mathrm{cal}}}; \alpha, \hat{r}_c)$. Both \texttt{SS-MCP-LS} and \texttt{SS-MCP-CDF-LS} modulate the shrinkage parameter by the target importance ratio:
+\begin{equation}
+\kappa_{\mathrm{eff},c} = \frac{\kappa}{\max(1,\, \hat{r}_c)}, \qquad w_c^{\mathrm{LS}} = \frac{n_c}{n_c + \kappa_{\mathrm{eff},c}}.
+\label{eq:ls_weight}
+\end{equation}
+For target-prior weighting in \texttt{ref\_mode = macro}, assigning per-sample reference weight $w_{\mathrm{ref},i} \propto \hat{\pi}_{\mathrm{test}}(Y_i)/n_{Y_i}$ (normalized to sum to $1$) gives each class $j$ total reference mass $\hat{\pi}_{\mathrm{test}}(j)$. Algorithm~\ref{alg:ss_mcp_cdf} summarizes the calibration procedure.
+
+\begin{algorithm}[t]
+\caption{\texttt{SS-MCP-CDF} and \texttt{SS-MCP-LS} Calibration (default $\kappa = 1/\alpha$)}
+\label{alg:ss_mcp_cdf}
+\begin{algorithmic}[1]
+\Require Calibration scores $\{s_i\}_{i=1}^n$, labels $\{Y_i\}_{i=1}^n$, classes $K$, level $\alpha \in (0,1)$, shrinkage $\kappa \ge 0$ (default $1/\alpha$), optional target priors $\hat{\pi}_{\mathrm{test}}$ and ratios $\hat{r}_c$ (default $\hat{\pi}_{\mathrm{test}}(c) = 1/K_{\mathrm{present}}$, $\hat{r}_c = 1$), reference mode $\in \{\text{macro}, \text{global}\}$.
+\Ensure Per-class thresholds $\hat{q} \in \mathbb{R}^K$.
+\State Compute class counts $n_c = \sum_{i=1}^n \mathbf{1}\{Y_i = c\}$ and $K_{\mathrm{present}} = |\{c : n_c > 0\}|$.
+\State $s_{\max} \leftarrow \max_i s_i$.
+\If{reference mode is \texttt{macro}}
+    \State $w_{\mathrm{ref},i} \leftarrow \hat{\pi}_{\mathrm{test}}(Y_i) / n_{Y_i}$, then normalize $w_{\mathrm{ref}} \leftarrow w_{\mathrm{ref}} / \sum_\ell w_{\mathrm{ref},\ell}$.
+\Else
+    \State $w_{\mathrm{ref},i} \leftarrow \hat{r}_{Y_i} / \sum_{\ell=1}^n \hat{r}_{Y_\ell}$ for all $i = 1,\dots,n$.
+\EndIf
+\For{$c = 0$ \textbf{to} $K - 1$}
+    \If{$n_c = 0$}
+        \State $t_c \leftarrow \max_i w_{\mathrm{ref},i}$.
+        \State $\hat{q}_c \leftarrow \min\!\bigl(s_{\max},\, Q_w(s_{\mathrm{cal}}, w_{\mathrm{ref}}; \alpha, t_c)\bigr)$.
+    \Else
+        \State $\kappa_{\mathrm{eff},c} \leftarrow \kappa / \max(1, \hat{r}_c)$.
+        \State $w_c \leftarrow n_c / (n_c + \kappa_{\mathrm{eff},c})$ \quad ($w_c = 1$ if $\kappa = 0$; $0$ if $\kappa = \infty$).
+        \State $a_{c,i} \leftarrow \frac{w_c}{n_c}\mathbf{1}\{Y_i = c\} + (1 - w_c)\, w_{\mathrm{ref},i}$.
+        \State $t_c \leftarrow \max_i a_{c,i}$.
+        \State $\hat{q}_c \leftarrow \min\!\bigl(s_{\max},\, Q_w(s_{\mathrm{cal}}, a_c; \alpha, t_c)\bigr)$.
+    \EndIf
+\EndFor
+\State \Return $\hat{q}$.
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Finite-Sample Coverage Bound}
+We characterize the class-conditional coverage deviation of \texttt{SS-MCP-CDF} directly using the weighted non-exchangeable conformal prediction bound of Barber et al.~\cite{barber2023conformal}.
+
+\begin{proposition}[Class-Conditional TV Coverage Bound for \texttt{SS-MCP-CDF}]
+\label{prop:tv_bound}
+Condition on the training set $\mathcal{D}_{\mathrm{train}}$, the calibration class labels $(Y_1,\dots,Y_n)$, and any i.i.d.\ score tie-breakers $u_i$. Assume that, given $Y_i = j$, calibration scores $S_i$ are independent draws from class-conditional distribution $P_j$, and test score $S_{n+1}$ given $Y_{n+1} = c$ is drawn independently from $P_c$. For any class $c$ with $n_c \ge 1$ and $\kappa \ge 0$, let $\hat{q}_c = Q_w(s_{\mathrm{cal}}, a_c; \alpha, t_c)$ be the uncapped \texttt{SS-MCP-CDF} threshold from~\eqref{eq:mix_weights} with $t_c = \max_i a_{c,i}$ (assigning probability mass to $+\infty$ when no finite $v$ satisfies~\eqref{eq:wq}), and let $p_{\mathrm{ref},j} = \sum_{i: Y_i = j} w_{\mathrm{ref},i}$. Then, neglecting floating-point tolerance $\varepsilon = 10^{-12}$,
+\begin{equation}
+\mathbb{P}\bigl(Y_{n+1} \in \mathcal{C}(X_{n+1}) \mid Y_{n+1} = c\bigr)
+\;\ge\;
+1 - \alpha - \frac{2(1 - w_c)}{1 + t_c} \sum_{\substack{j \neq c \\ n_j > 0}} p_{\mathrm{ref},j}\, d_{\mathrm{TV}}(P_c, P_j),
+\label{eq:tv_bound}
+\end{equation}
+where $d_{\mathrm{TV}}(P_c, P_j)$ is the total variation distance between $P_c$ and $P_j$. Under the macro-equalized reference~\eqref{eq:w_ref_macro}, $p_{\mathrm{ref},j} = 1/K_{\mathrm{present}}$ for all present classes $j$. Capping $\hat{q}_c$ at $s_{\max} = \max_i s_i$ subtracts at most the tail probability $\mathbb{P}(S_{n+1} > s_{\max} \mid Y_{n+1} = c)$ from the right-hand side.
+\end{proposition}
+
+\begin{proof}
+Let $Z = (S_1,\dots,S_n,S_{n+1})$ and let $Z^{(i)}$ denote the vector obtained by swapping coordinates $i$ and $n+1$. Because $t_c = \max_i a_{c,i} \ge a_{c,i}$ for every $i$, the normalized calibration weights $\tilde{w}_{c,i} = a_{c,i}/(1+t_c)$ satisfy weight dominance relative to $\tilde{w}_{c,n+1} = t_c/(1+t_c)$. By Theorem~1 of Barber et al.~\cite{barber2023conformal}, conditional on $\mathcal{D}_{\mathrm{train}}$, $Y_1,\dots,Y_n$, and $Y_{n+1}=c$,
+\begin{equation*}
+\mathbb{P}\bigl(S_{n+1} \le \hat{q}_c \mid Y_{n+1} = c\bigr)
+\;\ge\; 1 - \alpha - \sum_{i=1}^{n} \tilde{w}_{c,i}\, d_{\mathrm{TV}}\bigl(Z, Z^{(i)}\bigr).
+\end{equation*}
+For any $i$ with $Y_i = c$, both $S_i$ and $S_{n+1}$ are i.i.d.\ from $P_c$, so $Z \stackrel{d}{=} Z^{(i)}$ and $d_{\mathrm{TV}}(Z, Z^{(i)}) = 0$. For any $i$ with $Y_i = j \neq c$, swapping $S_i \sim P_j$ and $S_{n+1} \sim P_c$ leaves all other coordinates unchanged; by subadditivity of total variation for product measures,
+\begin{equation*}
+d_{\mathrm{TV}}\bigl(Z, Z^{(i)}\bigr) = d_{\mathrm{TV}}(P_j \otimes P_c,\, P_c \otimes P_j) \le 2\,d_{\mathrm{TV}}(P_j, P_c).
+\end{equation*}
+Substituting $\tilde{w}_{c,i} = \frac{1-w_c}{1+t_c} w_{\mathrm{ref},i}$ for $Y_i \neq c$ and grouping terms by class $j \neq c$ yields~\eqref{eq:tv_bound}.
+\end{proof}
+
+Empirically (13 real datasets, 20 seeds, $\alpha = 0.10$), the right-hand side of~\eqref{eq:tv_bound} is $0.0\%$ vacuous (strictly positive) on 11 of 13 real datasets, with mean lower bounds of $0.834$--$0.890$ on well-populated datasets and $0.484$--$0.739$ on smaller datasets; only \texttt{glass} ($13.3\%$ vacuous) and \texttt{yeast} ($6.0\%$ vacuous) produce occasional negative values.
+
+\begin{corollary}[Marginal Coverage]
+\label{cor:marginal}
+Averaging~\eqref{eq:tv_bound} over any test class distribution $\pi_{\mathrm{test}}$ supported on the present classes yields
+\begin{equation*}
+\mathbb{P}\bigl(Y_{n+1} \in \mathcal{C}(X_{n+1})\bigr)
+\;\ge\; 1 - \alpha - \sum_{c:\,n_c \ge 1} \pi_{\mathrm{test}}(c)\,\frac{2(1-w_c)}{1+t_c} \sum_{\substack{j \neq c \\ n_j > 0}} p_{\mathrm{ref},j}\,d_{\mathrm{TV}}(P_c, P_j).
+\end{equation*}
+In particular, when $\kappa = 0$ ($w_c = 1$), both classwise and marginal coverage are at least $1-\alpha$ for any $\pi_{\mathrm{test}}$ (invariance to pure label shift).
+\end{corollary}
+
+\begin{corollary}[Weight-Dispersion Diagnostic via Kish ESS]
+\label{cor:ess}
+For any class $c$ with $n_c \ge 1$ and $\kappa > 0$, the Kish effective sample size (ESS) of the unnormalized weights $a_c$ is $\mathrm{ESS}_c = (\sum_i a_{c,i})^2 / \sum_i a_{c,i}^2 = 1 / \sum_i a_{c,i}^2$. While $\mathrm{ESS}_c$ exceeds $n_c$ whenever pooling reduces weight concentration relative to placing all mass on $n_c$ samples, it is purely a weight-dispersion diagnostic and does not account for cross-class distributional bias (which is governed by $d_{\mathrm{TV}}(P_c, P_j)$ in Proposition~\ref{prop:tv_bound}).
+\end{corollary}
+
+\begin{remark}
+When $\kappa = 0$, $w_c = 1$, $t_c = 1/n_c$, and the total-variation penalty vanishes identically, recovering exact finite-sample Mondrian coverage. Under \texttt{LS-WCP}, exact target marginal validity~\cite{tibshirani2019conformal} requires unclipped oracle ratios; in our experiments we clip $\hat{r}_c$ at $20$ and estimate $\hat{\pi}_{\mathrm{test}}$ unsupervised, so guarantees hold approximately.
+\end{remark}
+
+% =========================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Datasets and Controlled Mixture}
+We evaluate on 13 public tabular datasets from the UCI Machine Learning Repository~\cite{kelly2023uci} and \texttt{scikit-learn}~\cite{pedregosa2011scikit}, plus one controlled 6-class Gaussian mixture model (\texttt{synthetic\_gmm}, class ratios $100{:}60{:}25{:}10{:}5{:}2$, $n=4000, d=12, K=6, \mathrm{IR} = 49.50$). Classes with fewer than 5 total instances are removed prior to splitting so that stratified 50/25/25 partitions remain defined (\texttt{wine\_quality\_white} drops class \texttt{9} with 5 instances; \texttt{ecoli} drops \texttt{omL} (5), \texttt{imL} (2), and \texttt{imS} (2)). For \texttt{yeast} (minimum class size $n_c = 5$), stratified splitting places roughly 1--2 instances per minority class in calibration and test splits; Section~\ref{sec:results} addresses this with a decoupled large-test evaluation. Table~\ref{tab:datasets} summarizes all 14 datasets. Eight form the imbalanced subset with imbalance ratio $\mathrm{IR} \ge 5$: \texttt{wine\_quality\_white}, \texttt{yeast}, \texttt{wine\_quality\_red}, \texttt{synthetic\_gmm}, \texttt{car}, \texttt{glass}, \texttt{ecoli}, and \texttt{balance\_scale}.
+
+\begin{table*}[t]
+\centering
+\caption{Summary of the 14 benchmark datasets ($n$: samples, $d$: features, $K$: classes, $\mathrm{IR} = \max_c n_c / \min_c n_c$).}
+\label{tab:datasets}
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+{\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+Dataset & $n$ & $d$ & $K$ & $\min_c n_c$ & $\mathrm{IR}$ & Dropped Classes \\
+\midrule
+\texttt{wine\_quality\_white} & 4893 & 11 & 6 & 20 & 109.90 & Class \texttt{9} (5) \\
+\texttt{yeast} & 1484 & 8 & 10 & 5 & 92.60 & None \\
+\texttt{wine\_quality\_red} & 1599 & 11 & 6 & 10 & 68.10 & None \\
+\texttt{synthetic\_gmm} & 4000 & 12 & 6 & 40 & 49.50 & None \\
+\texttt{car} & 1728 & 21 & 4 & 65 & 18.62 & None \\
+\texttt{glass} & 214 & 9 & 6 & 9 & 8.44 & None \\
+\texttt{ecoli} & 327 & 7 & 5 & 20 & 7.15 & \texttt{omL} (5), \texttt{imL} (2), \texttt{imS} (2) \\
+\texttt{balance\_scale} & 625 & 4 & 3 & 49 & 5.88 & None \\
+\texttt{haberman} & 306 & 3 & 2 & 81 & 2.78 & None \\
+\texttt{satimage} & 6435 & 36 & 6 & 626 & 2.45 & None \\
+\texttt{cmc} & 1473 & 9 & 3 & 333 & 1.89 & None \\
+\texttt{breast\_cancer} & 569 & 30 & 2 & 212 & 1.68 & None \\
+\texttt{digits} & 1797 & 61 & 10 & 174 & 1.05 & None \\
+\texttt{segment} & 2310 & 18 & 7 & 330 & 1.00 & None \\
+\bottomrule
+\end{tabular}
+}}
+\end{table*}
+
+\subsection{Zero-Leakage Protocol and Baseline Implementations}
+Every run uses a disjoint stratified $50\%$ train / $25\%$ calibration / $25\%$ test split with explicit \texttt{np.random.default\_rng} seeding. \texttt{SimpleImputer(strategy="median")} and \texttt{StandardScaler} sit inside \texttt{sklearn.pipeline.Pipeline} fit exclusively on training data. Temperature scaling, \texttt{BCTS}, quantile embeddings, $k$-means clustering, RBF similarity bandwidths, and inner-CV $\kappa$ selection fit strictly on calibration data. Unsupervised label-shift estimators never access test labels. All runs executed offline on CPU (Python 3.13.15, \texttt{numpy 2.2.6}, \texttt{pandas 2.3.1}, \texttt{scipy 1.16.1}, \texttt{scikit-learn 1.7.1}, \texttt{matplotlib 3.10.5}) with pinned thread counts.
+
+Key baselines include: (i) \texttt{MCP-smax}, exact Mondrian CP capping undefined quantiles at global $s_{\max}$ (isolating capping from shrinkage); (ii) normalized \texttt{FuzzyCCP}, standardizing the 5D quantile embedding before RBF distance and normalizing sample weights by class count $n_j$; (iii) \texttt{Interp-Q} ($\lambda \in \{0.25, 0.50, 0.75\}$), linearly interpolating classwise and marginal quantiles~\cite{ding2025longtailed}; and (iv) \texttt{ClusteredCP}, using quantile-only embeddings $\{0.5, 0.6, 0.7, 0.8, 0.9\}$ computed inside $\mathcal{D}_{\mathrm{cal}}$.
+
+\textbf{Implementation details:} Default hyperparameters are $\kappa = 1/\alpha$ for \texttt{SS-MCP-CDF} and \texttt{SS-MCP (auto)}, \texttt{RAPS} ($\lambda = 0.05$, $k_{\mathrm{reg}} = 1$), \texttt{MLLS} (\texttt{max\_iter=200}, \texttt{tol=1e-7}), \texttt{BBSE} (\texttt{reg=1e-4}), \texttt{TS}/\texttt{BCTS} temperature bounds $(0.1, 8.0)$, and \texttt{ClusteredCP} $k$-means (\texttt{n\_init=10}). Base learners are \texttt{HistGradientBoostingClassifier} (\texttt{HGB}), logistic regression (\texttt{LogReg}), random forest (\texttt{RF}), and multi-layer perceptron (\texttt{MLP}). Across all logged evaluation rows, experiments cover:
+\begin{itemize}
+    \item \textbf{Exp 1 (RQ1, 8,400 rows):} All 14 datasets, 20 seeds (\texttt{100..119}), $\alpha \in \{0.05, 0.10, 0.20\}$, 10 methods using \texttt{HGB} and \texttt{LAC}.
+    \item \textbf{Exp 2 (RQ2, 21,000 rows):} 10 datasets, 20 seeds, $\alpha = 0.10$, 5 label-shift regimes (\texttt{minor\_drop\_0.2x}, \texttt{iid}, \texttt{minor\_surge\_2.5x}, \texttt{minor\_surge\_5x}, \texttt{uniform}), 21 methods including \texttt{BCTS-MLLS}, \texttt{TS-MLLS}, \texttt{MLLS}, \texttt{BBSE}, \texttt{MCP-smax}, and unweighted \texttt{SS-MCP-CDF}.
+    \item \textbf{Exp 3 (RQ3):} 6 datasets (\texttt{yeast}, \texttt{ecoli}, \texttt{glass}, \texttt{wine\_quality\_red}, \texttt{car}, \texttt{satimage}), 15 seeds (\texttt{100..114}), $\alpha = 0.10$, across 4 classifiers, 3 scores (\texttt{LAC}, \texttt{APS}, \texttt{RAPS}), and selective abstention ($m \in \{1,2,3\}$).
+    \item \textbf{Exp 4 (Ablations \& Pareto):} (a) $2\times 2$ factorial $\kappa$ sweep (\texttt{SS-MCP} vs.\ \texttt{SS-MCP-CDF} $\times$ \texttt{global} vs.\ \texttt{macro}, identical $s_{\max}$ cap) on 6 datasets (\texttt{car}, \texttt{ecoli}, \texttt{glass}, \texttt{satimage}, \texttt{wine\_quality\_red}, \texttt{yeast}), 20 seeds; (b) fixed-cohort budget sweep $n_{\mathrm{cal}} \in \{75, 150, 300, \mathrm{full}\}$ on 6 datasets (\texttt{car}, \texttt{satimage}, \texttt{synthetic\_gmm}, \texttt{wine\_quality\_red}, \texttt{wine\_quality\_white}, \texttt{yeast}), 20 seeds; (c) Pareto sweep (5,600 rows, 14 datasets, 10 seeds, $\alpha \in \{0.02, 0.05, 0.08, 0.10, 0.12, 0.15, 0.20, 0.25\}$).
+\end{itemize}
+
+\subsection{Metrics and Statistical Testing}
+Primary reliability metrics are marginal coverage (\texttt{Marg.\ Cov}), macro-averaged class coverage (\texttt{Macro Cov}), worst-class coverage (\texttt{Worst Cov}), worst-class coverage violation $\texttt{CCV} = \max(0,\, (1-\alpha) - \min_c \mathrm{Cov}_c)$, and mean minority-class coverage (\texttt{Minority Cov}). To separate systematic under-coverage from single-seed binomial variance on tiny test classes, our matched-set-size diagnostic reports expected worst-class violation $\texttt{CCV}_{\mathrm{exp}} = \max(0,\, (1-\alpha) - \min_c \overline{\mathrm{Cov}}_c)$, where $\overline{\mathrm{Cov}}_c$ averages coverage across 20 seeds. Efficiency metrics include average set size (\texttt{Avg.\ Size}), trivial full-label rate (\texttt{Trivial Rate}), singleton rate, calibration runtime (ms), and area under the risk--coverage curve (\texttt{AURC}). Multi-dataset significance uses the Friedman omnibus test, Nemenyi critical difference ($\mathrm{CD}_{0.05}$), and exact paired Wilcoxon signed-rank tests with Holm--Bonferroni correction~\cite{demsar2006statistical,holm1979simple}, reporting paired 95\% $t$-CIs, Cohen's $d_z$, effective non-tied sample count $N_{\mathrm{eff}}$, and minimum possible Holm $p$-value floor.
+
+% =========================================================================
+\section{Experimental Results}
+\label{sec:results}
+
+\subsection{RQ1: Main Comparison and Statistical Significance}
+Table~\ref{tab:exp1_all} reports results across all 14 datasets at $\alpha = 0.10$ ($\kappa = 10$). Exact unregularized \texttt{MCP} achieves the lowest overall \texttt{CCV} ($0.0605 \pm 0.0322$) by returning $+\infty$ on small classes, yielding larger sets ($2.3875 \pm 1.7813$) and higher trivial rate ($0.1146 \pm 0.2064$). Among regularized and pooled methods, \texttt{SS-MCP-CDF} achieves the lowest \texttt{CCV} ($0.0859 \pm 0.0785$), highest \texttt{Worst Cov} ($0.8222$), and highest \texttt{Minority Cov} ($0.9137$). Normalized \texttt{FuzzyCCP} achieves $\texttt{CCV} = 0.1253 \pm 0.0910$ at the cost of marginal over-coverage ($0.9488$), larger sets ($2.4938$), and the highest trivial rate ($0.1556$). \texttt{MCP-smax} achieves $\texttt{CCV} = 0.1000 \pm 0.0920$ (vs.\ $0.1387 \pm 0.1413$ for \texttt{MCP-cap}), showing that global $s_{\max}$ fallback accounts for part of the improvement over \texttt{MCP-cap}, while sample-size CDF pooling yields a further significant reduction.
+
+\begin{table*}[t]
+\centering
+\caption{Exp 1: Main results across all 14 datasets ($\alpha = 0.10$, $\kappa = 1/\alpha = 10$, 20 seeds, \texttt{HGB} + \texttt{LAC}). Bold marks best among regularized/pooled (non-exact-\texttt{MCP}) methods.}
+\label{tab:exp1_all}
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+{\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Method & Marg.\ Cov & Macro Cov & Worst Cov $\uparrow$ & CCV $\downarrow$ (Mean $\pm$ SD) & Minority Cov $\uparrow$ & Avg.\ Size $\downarrow$ & Trivial $\downarrow$ & Singl.\ $\uparrow$ \\
+\midrule
+\texttt{SCP} & 0.9007 & 0.7810 & 0.4695 & 0.4316 $\pm$ 0.3134 & 0.6153 & 1.4581 $\pm$ 0.6233 & 0.0630 & 0.6158 \\
+\texttt{MCP} (exact) & 0.9099 & 0.9207 & 0.8436 & 0.0605 $\pm$ 0.0322 & 0.9347 & 2.3875 $\pm$ 1.7813 & 0.1146 & 0.4650 \\
+\texttt{MCP-cap} & 0.9032 & 0.8936 & 0.7641 & 0.1387 $\pm$ 0.1413 & 0.8744 & 1.9151 $\pm$ 1.1964 & 0.0834 & 0.5222 \\
+\texttt{MCP-smax} & 0.9080 & 0.9088 & 0.8038 & 0.1000 $\pm$ 0.0920 & 0.9108 & 2.0616 $\pm$ 1.3504 & 0.0919 & 0.5062 \\
+\texttt{RarePoolCP} & 0.9062 & 0.8792 & 0.6990 & 0.2048 $\pm$ 0.3102 & 0.8521 & 1.9164 $\pm$ 1.2008 & 0.0853 & 0.5163 \\
+\texttt{ClusteredCP} & 0.8940 & 0.8262 & 0.5481 & 0.3531 $\pm$ 0.3094 & 0.7212 & 1.6675 $\pm$ 1.0003 & \textbf{0.0628} & 0.6013 \\
+\texttt{FuzzyCCP} (norm.) & 0.9488 & \textbf{0.9239} & 0.7901 & 0.1253 $\pm$ 0.0910 & 0.8900 & 2.4938 $\pm$ 2.1578 & 0.1556 & 0.5122 \\
+\texttt{SS-MCP (auto)} & 0.8958 & 0.8148 & 0.5713 & 0.3307 $\pm$ 0.3441 & 0.7067 & \textbf{1.4415 $\pm$ 0.5751} & 0.0706 & \textbf{0.6377} \\
+\texttt{SS-MCP (CV)} & 0.9046 & 0.8927 & 0.7645 & 0.1381 $\pm$ 0.1469 & 0.8754 & 1.8502 $\pm$ 1.2003 & 0.0795 & 0.5601 \\
+\textbf{\texttt{SS-MCP-CDF}} & 0.9227 & 0.9189 & \textbf{0.8222} & \textbf{0.0859 $\pm$ 0.0785} & \textbf{0.9137} & 2.1856 $\pm$ 1.6259 & 0.1041 & 0.5072 \\
+\bottomrule
+\end{tabular}
+}}
+\end{table*}
+
+On the 8 severely imbalanced datasets ($\mathrm{IR} \ge 5$, Table~\ref{tab:exp1_ir5}), \texttt{SS-MCP-CDF} records $\texttt{CCV} = 0.1170$ and \texttt{Worst Cov} $= 0.7933$, compared with $0.1355$ / $0.7679$ for \texttt{MCP-smax}, $0.1582$ / $0.7637$ for \texttt{FuzzyCCP} (marginal coverage $0.9746$), $0.2032$ / $0.6985$ for \texttt{MCP-cap}, $0.3188$ / $0.5846$ for \texttt{RarePoolCP}, $0.5229$ / $0.3778$ for \texttt{ClusteredCP}, and $0.6321$ / $0.2685$ for \texttt{SCP}. Exact \texttt{MCP} achieves $0.0663$ with average size $3.2070$. With $N=8$ datasets and $k=10$ methods, the Friedman test is significant ($\chi^2 = 52.312, p = 3.95\times 10^{-8}$, $\mathrm{CD}_{0.05} = 4.790$), while the exact Holm $p$-value floor is $0.07031$ ($m=9$ comparators).
+
+\begin{table*}[t]
+\centering
+\caption{Exp 1: Imbalanced subset ($\mathrm{IR} \ge 5$, 8 datasets, $\alpha = 0.10$, 20 seeds).}
+\label{tab:exp1_ir5}
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+{\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Method & Marg.\ Cov & Macro Cov & Worst Cov $\uparrow$ & CCV $\downarrow$ & Minority Cov $\uparrow$ & Avg.\ Size $\downarrow$ & Trivial $\downarrow$ \\
+\midrule
+\texttt{SCP} & 0.8999 & 0.7052 & 0.2685 & 0.6321 & 0.4750 & 1.6285 & 0.0018 \\
+\texttt{MCP} (exact) & 0.9137 & 0.9330 & 0.8376 & 0.0663 & 0.9577 & 3.2070 & 0.0634 \\
+\texttt{MCP-cap} & 0.9020 & 0.8856 & 0.6985 & 0.2032 & 0.8522 & 2.3802 & 0.0088 \\
+\texttt{MCP-smax} & 0.9104 & 0.9122 & 0.7679 & 0.1355 & 0.9159 & 2.6366 & 0.0237 \\
+\texttt{RarePoolCP} & 0.9073 & 0.8604 & 0.5846 & 0.3188 & 0.8131 & 2.3824 & 0.0121 \\
+\texttt{ClusteredCP} & 0.8892 & 0.7817 & 0.3778 & 0.5229 & 0.6349 & 1.9822 & 0.0015 \\
+\texttt{FuzzyCCP} (norm.) & 0.9746 & \textbf{0.9373} & 0.7637 & 0.1582 & 0.8923 & 3.3954 & 0.1342 \\
+\texttt{SS-MCP (auto)} & 0.8829 & 0.7454 & 0.3641 & 0.5368 & 0.5709 & \textbf{1.5642} & \textbf{0.0007} \\
+\texttt{SS-MCP (CV)} & 0.8998 & 0.8809 & 0.6961 & 0.2059 & 0.8562 & 2.2707 & 0.0090 \\
+\textbf{\texttt{SS-MCP-CDF}} & 0.9312 & 0.9258 & \textbf{0.7933} & \textbf{0.1170} & \textbf{0.9199} & 2.8476 & 0.0411 \\
+\bottomrule
+\end{tabular}
+}}
+\end{table*}
+
+Across all 14 datasets ($\alpha = 0.10$), Friedman tests confirm significant differences for \texttt{CCV} ($\chi^2 = 73.692, p = 2.86\times 10^{-12}$, $\mathrm{CD}_{0.05} = 3.621$), average set size ($\chi^2 = 70.184, p = 1.40\times 10^{-11}$), and trivial rate ($\chi^2 = 51.237, p = 6.30\times 10^{-8}$). Table~\ref{tab:stats} reports exact paired Wilcoxon signed-rank tests against \texttt{SS-MCP-CDF}. \texttt{SS-MCP-CDF} significantly outperforms all eight regularized and pooled baselines on \texttt{CCV} ($p_{\mathrm{Holm}} \le 0.01208$), including \texttt{MCP-smax} ($p_{\mathrm{Holm}} = 0.00854, d_z = -0.721$), \texttt{MCP-cap} ($0.00854$), and normalized \texttt{FuzzyCCP} ($0.00854$). Against exact \texttt{MCP}, the difference is not significant ($p_{\mathrm{Holm}} = 0.58789$, 95\% $t$-CI $[-0.0087, +0.0596]$), which does not prove equivalence; exact \texttt{MCP} achieves lower mean \texttt{CCV} ($0.0605$ vs.\ $0.0859$) while producing larger sets ($2.3875$ vs.\ $2.1856$). Figs.~\ref{fig:rq1} and~\ref{fig:per_dataset} visualize these distributions.
+
+\begin{table*}[t]
+\centering
+\caption{Exp 1: Exact paired Wilcoxon signed-rank tests vs.\ \texttt{SS-MCP-CDF} on \texttt{CCV} ($\alpha = 0.10$, 14 datasets, Holm--Bonferroni adjusted).}
+\label{tab:stats}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+{\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+Comparator & \texttt{SS-MCP-CDF} & Comp.\ Mean & Diff & 95\% $t$-CI & Cohen's $d_z$ & $N_{\mathrm{eff}}$ & Exact $p$ & Holm $p$ & Holm Floor \\
+\midrule
+\texttt{SCP} & 0.0859 & 0.4316 & $-0.3457$ & $[-0.4969, -0.1944]$ & $-1.320$ & 14 & 0.00012 & \textbf{0.00110} & 0.00110 \\
+\texttt{ClusteredCP} & 0.0859 & 0.3531 & $-0.2672$ & $[-0.4102, -0.1243]$ & $-1.079$ & 14 & 0.00012 & \textbf{0.00110} & 0.00110 \\
+\texttt{MCP-cap} & 0.0859 & 0.1387 & $-0.0528$ & $[-0.1011, -0.0045]$ & $-0.631$ & 13 & 0.00122 & \textbf{0.00854} & 0.00220 \\
+\texttt{MCP-smax} & 0.0859 & 0.1000 & $-0.0141$ & $[-0.0255, -0.0028]$ & $-0.721$ & 13 & 0.00171 & \textbf{0.00854} & 0.00220 \\
+\texttt{RarePoolCP} & 0.0859 & 0.2048 & $-0.1189$ & $[-0.2624, +0.0247]$ & $-0.478$ & 13 & 0.00122 & \textbf{0.00854} & 0.00220 \\
+\texttt{FuzzyCCP} (norm.) & 0.0859 & 0.1253 & $-0.0394$ & $[-0.0681, -0.0107]$ & $-0.792$ & 14 & 0.00171 & \textbf{0.00854} & 0.00110 \\
+\texttt{SS-MCP (auto)} & 0.0859 & 0.3307 & $-0.2448$ & $[-0.4069, -0.0827]$ & $-0.872$ & 14 & 0.00403 & \textbf{0.01208} & 0.00110 \\
+\texttt{SS-MCP (CV)} & 0.0859 & 0.1381 & $-0.0522$ & $[-0.1045, +0.0002]$ & $-0.576$ & 14 & 0.00525 & \textbf{0.01208} & 0.00110 \\
+\texttt{MCP} (exact) & 0.0859 & 0.0605 & $+0.0254$ & $[-0.0087, +0.0596]$ & $+0.430$ & 13 & 0.58789 & 0.58789 & 0.00220 \\
+\bottomrule
+\end{tabular}
+}}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../figures/fig1_rq1_main_comparison.pdf}
+\caption{Exp 1: Main comparison of \texttt{CCV}, average set size, and trivial full-label rate across 14 tabular datasets ($\alpha = 0.10$, 20 seeds).}
+\label{fig:rq1}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../figures/fig2_per_dataset_worst_coverage.pdf}
+\caption{Exp 1: Per-dataset worst-class coverage (median and IQR across 20 seeds, $\alpha = 0.10$).}
+\label{fig:per_dataset}
+\end{figure*}
+
+\subsection{Matched-Set-Size Comparison vs.\ \texttt{Interp-Q} and Decoupled Small-Cal Evaluation}
+To compare methods at identical average set sizes free of single-seed binomial noise, Table~\ref{tab:matched_size} reports $\texttt{CCV}_{\mathrm{exp}}$ linearly interpolated across $\alpha \in [0.02, 0.25]$ on all 13 real datasets (20 seeds). \texttt{SS-MCP-CDF} achieves the lowest $\texttt{CCV}_{\mathrm{exp}}$ at target sizes $1.5$ ($0.0154$), $1.8$ ($0.0113$), and $2.0$ ($0.0109$), outperforming \texttt{Interp-Q} (0.25/0.50/0.75) by 17--20$\times$, as well as \texttt{FuzzyCCP}, \texttt{MCP-cap}, \texttt{MCP-smax}, and exact \texttt{MCP}. At larger budgets ($2.2$ and $2.5$), exact \texttt{MCP} takes the lead ($0.0125$ and $0.0093$).
+
+\begin{table*}[t]
+\centering
+\caption{Matched average set size comparison: $\texttt{CCV}_{\mathrm{exp}} \downarrow$ linearly interpolated across $\alpha \in [0.02, 0.25]$ (13 real datasets, 20 seeds). Dashes indicate sizes outside the method's achieved range.}
+\label{tab:matched_size}
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+{\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+Target Size & \texttt{SS-MCP-CDF} & \texttt{MCP-smax} & \texttt{MCP} (exact) & \texttt{MCP-cap} & \texttt{FuzzyCCP} & \texttt{Interp-Q} (0.25 / 0.50 / 0.75) \\
+\midrule
+1.5 & \textbf{0.0154} & 0.0200 & -- & 0.0334 & -- & 0.2694 / 0.3079 / 0.3381 \\
+1.8 & \textbf{0.0113} & 0.0173 & 0.0216 & 0.0485 & -- & 0.2291 / 0.2544 / 0.2862 \\
+2.0 & \textbf{0.0109} & 0.0124 & 0.0180 & 0.0635 & 0.1405 & 0.2060 / 0.2270 / 0.2544 \\
+2.2 & 0.0140 & 0.0194 & \textbf{0.0125} & 0.0755 & 0.1081 & 0.1892 / 0.2032 / 0.2226 \\
+2.5 & 0.0205 & 0.0243 & \textbf{0.0093} & -- & 0.0510 & -- \\
+\bottomrule
+\end{tabular}
+}}
+\end{table*}
+
+A post-hoc split at $\alpha = 0.10$ by minimum test class count separates finite-test-sample effects: on the 8 real datasets with $\min_c n_{\mathrm{test},c} \ge 10$, \texttt{SS-MCP-CDF} records the lowest $\texttt{CCV}_{\mathrm{exp}} = 0.0055$ (per-seed $\texttt{CCV} = 0.0433$, size $1.2922$), compared with $0.0079$ for \texttt{MCP}/\texttt{MCP-smax}/\texttt{MCP-cap} (size $1.2763$), $0.0418$ for \texttt{FuzzyCCP}, and $0.0871$--$0.1620$ for \texttt{Interp-Q}. On the 5 real datasets with $\min_c n_{\mathrm{test},c} < 10$, exact \texttt{MCP} achieves $0.0129$ (size $4.5296$), \texttt{SS-MCP-CDF} $0.0305$ (size $3.8538$), \texttt{MCP-smax} $0.0376$ (size $3.5685$), \texttt{FuzzyCCP} $0.0567$ (size $4.6524$), \texttt{MCP-cap} $0.1582$, and \texttt{Interp-Q} $0.5499$--$0.6214$.
+
+To isolate small-calibration behavior from small-test noise, Table~\ref{tab:decoupled} evaluates a decoupled protocol on 5 real datasets with $\ge 30$ test samples per class while subsampling one class's calibration count to $n_{\mathrm{cal,scarce}} \in \{3, 5, 10\}$ (20 seeds, $\alpha = 0.10$). \texttt{SS-MCP-CDF} achieves the lowest \texttt{CCV} at $n_c = 3$ ($0.0328$) and $n_c = 10$ ($0.0484$), cutting average set size by 28--33\% relative to exact \texttt{MCP} at $n_c = 3, 5$, while \texttt{Interp-Q (0.50)} and \texttt{MCP-cap} under-cover the scarce class at every tested count. Fig.~\ref{fig:interp_q} plots both diagnostics.
+
+\begin{table*}[t]
+\centering
+\caption{Decoupled small-calibration, large-test evaluation ($\ge 30$ test samples per class, 5 real datasets, 20 seeds, $\alpha = 0.10$).}
+\label{tab:decoupled}
+\footnotesize
+\setlength{\tabcolsep}{7pt}
+{\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}clccc@{}}
+\toprule
+$n_{\mathrm{cal,scarce}}$ & Method & Scarce Class Cov (target $0.90$) & \texttt{CCV} $\downarrow$ & Avg.\ Size $\downarrow$ \\
+\midrule
+\multirow{6}{*}{3}
+ & \textbf{\texttt{SS-MCP-CDF}} & 0.9878 & \textbf{0.0328} & 1.3890 \\
+ & \texttt{MCP-smax} & 0.9913 & 0.0374 & 1.4041 \\
+ & \texttt{MCP} (exact) & 1.0000 & 0.0374 & 1.9282 \\
+ & \texttt{FuzzyCCP} & 0.9725 & 0.0392 & 1.4492 \\
+ & \texttt{Interp-Q (0.50)} & 0.8750 (under) & 0.0787 & 1.2064 \\
+ & \texttt{MCP-cap} & 0.7405 (under) & 0.1886 & \textbf{1.1675} \\
+\midrule
+\multirow{6}{*}{5}
+ & \texttt{SS-MCP-CDF} & 0.9442 & 0.0453 & 1.2918 \\
+ & \texttt{MCP-smax} & 0.9910 & \textbf{0.0374} & 1.4018 \\
+ & \texttt{MCP} (exact) & 1.0000 & \textbf{0.0374} & 1.9282 \\
+ & \texttt{FuzzyCCP} & 0.9581 & 0.0459 & 1.3742 \\
+ & \texttt{Interp-Q (0.50)} & 0.8749 (under) & 0.0794 & 1.2070 \\
+ & \texttt{MCP-cap} & 0.8237 (under) & 0.1198 & \textbf{1.2000} \\
+\midrule
+\multirow{4}{*}{10}
+ & \textbf{\texttt{SS-MCP-CDF}} & \textbf{0.9236} & \textbf{0.0484} & 1.2595 \\
+ & \texttt{MCP} (exact / \texttt{smax} / \texttt{cap}) & 0.9100 & 0.0568 & 1.2511 \\
+ & \texttt{FuzzyCCP} & 0.9117 & 0.0673 & 1.2722 \\
+ & \texttt{Interp-Q (0.50)} & 0.8506 (under) & 0.0912 & \textbf{1.1931} \\
+\bottomrule
+\end{tabular}
+}}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../figures/fig8_matched_size_interp_q.pdf}
+\caption{Matched-set-size Pareto frontier comparing \texttt{SS-MCP-CDF} against \texttt{Interp-Q (0.50)}, \texttt{FuzzyCCP}, \texttt{MCP-smax}, \texttt{MCP-cap}, and exact \texttt{MCP} across 13 real datasets (left), and decoupled small-calibration, large-test evaluation for $n_{\mathrm{cal,scarce}} \in \{3, 5, 10, 15, 25\}$ (right).}
+\label{fig:interp_q}
+\end{figure*}
+
+\subsection{RQ2: Label-Shift Resilience}
+Exp~2 (10 datasets, 20 seeds, $\alpha = 0.10$, Fig.~\ref{fig:rq2}) evaluates pure label shift across five regimes. Unweighted \texttt{SS-MCP-CDF} remains naturally shift-invariant: on \texttt{uniform} shift, \texttt{SCP} marginal coverage falls to $0.7671$ (gap $0.1404$, $\texttt{CCV} = 0.4722$), while unweighted \texttt{SS-MCP-CDF} maintains marginal coverage $0.9151$ and $\texttt{CCV} = 0.1099$. On the 9 real Exp~2 datasets (10 seeds) with the corrected target-prior weighting in Algorithm~\ref{alg:ss_mcp_cdf} Line~4 ($w_{\mathrm{ref},i} \propto \hat{\pi}_{\mathrm{test}}(Y_i)/n_{Y_i}$), unweighted \texttt{SS-MCP-CDF} achieves lower \texttt{CCV} than the corrected label-shift variant on both \texttt{minor\_surge\_5x} ($0.0709$ vs.\ $0.0866$) and \texttt{uniform} ($0.0751$ vs.\ $0.0826$). For prior estimation itself, \texttt{BCTS-MLLS} (mean $T = 1.6900$) reduces raw TV error relative to scalar \texttt{TS-MLLS} ($T = 1.7239$) on all five shifts, while uncalibrated \texttt{MLLS} achieves lower TV error than \texttt{BCTS-MLLS} on the three milder regimes (\texttt{minor\_drop\_0.2x}: $0.0429$ vs.\ $0.0636$; \texttt{iid}: $0.0471$ vs.\ $0.0705$; \texttt{minor\_surge\_2.5x}: $0.0677$ vs.\ $0.0723$) and \texttt{BCTS-MLLS} leads under stronger shifts (\texttt{minor\_surge\_5x}: $0.0885$ vs.\ $0.0990$; \texttt{uniform}: $0.1268$ vs.\ $0.1448$). Table~\ref{tab:exp2} summarizes the main Exp~2 metrics.
+
+\begin{table*}[t]
+\centering
+\caption{Exp 2: Label-shift resilience across 10 datasets (20 seeds, $\alpha = 0.10$). Mean temperatures: $T_{\mathrm{TS}} = 1.7239$, $T_{\mathrm{BCTS}} = 1.6900$.}
+\label{tab:exp2}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+{\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lclccccc@{}}
+\toprule
+Shift & TV Err (\texttt{MLLS}/\texttt{TS}/\texttt{BCTS}/\texttt{BBSE}) & Method & Marg.\ Cov & Marg.\ Gap $\downarrow$ & Worst Cov $\uparrow$ & CCV $\downarrow$ & Avg.\ Size $\downarrow$ \\
+\midrule
+\multirow{3}{*}{\texttt{minor\_drop\_0.2x}}
+ & \multirow{3}{*}{0.0429 / 0.0929 / 0.0636 / 0.0703}
+   & \texttt{SCP} & 0.9202 & 0.0302 & 0.4449 & 0.4555 & 1.4755 \\
+ & & \texttt{MCP-smax} & 0.9080 & 0.0206 & 0.7849 & 0.1173 & 2.1301 \\
+ & & \texttt{SS-MCP-CDF} & 0.9195 & 0.0258 & \textbf{0.8088} & \textbf{0.0972} & 2.2783 \\
+\midrule
+\multirow{3}{*}{\texttt{iid}}
+ & \multirow{3}{*}{0.0471 / 0.0984 / 0.0705 / 0.0636}
+   & \texttt{SCP} & 0.9016 & 0.0177 & 0.4225 & 0.4779 & 1.4820 \\
+ & & \texttt{MCP-smax} & 0.9087 & 0.0218 & 0.7934 & 0.1088 & 2.1438 \\
+ & & \texttt{SS-MCP-CDF} & 0.9202 & 0.0269 & \textbf{0.8136} & \textbf{0.0908} & 2.2934 \\
+\midrule
+\multirow{3}{*}{\texttt{minor\_surge\_2.5x}}
+ & \multirow{3}{*}{0.0677 / 0.1021 / 0.0723 / 0.0746}
+   & \texttt{SCP} & 0.8761 & 0.0353 & 0.4204 & 0.4797 & 1.4877 \\
+ & & \texttt{MCP-smax} & 0.9103 & 0.0223 & 0.7649 & 0.1375 & 2.1551 \\
+ & & \texttt{SS-MCP-CDF} & 0.9218 & 0.0281 & \textbf{0.7846} & \textbf{0.1196} & 2.3013 \\
+\midrule
+\multirow{4}{*}{\texttt{minor\_surge\_5x}}
+ & \multirow{4}{*}{0.0990 / 0.1058 / 0.0885 / 0.1045}
+   & \texttt{SCP} & 0.8441 & 0.0678 & 0.4249 & 0.4751 & 1.4891 \\
+ & & \texttt{MCP-smax} & 0.9114 & 0.0263 & 0.7858 & 0.1168 & 2.1679 \\
+ & & \texttt{LS-WCP (BCTS)} & 0.8983 & 0.0296 & 0.5025 & 0.3989 & 1.9638 \\
+ & & \texttt{SS-MCP-CDF} & 0.9216 & 0.0308 & \textbf{0.7973} & \textbf{0.1069} & 2.3125 \\
+\midrule
+\multirow{5}{*}{\texttt{uniform}}
+ & \multirow{5}{*}{0.1448 / 0.1560 / 0.1268 / 0.1670}
+   & \texttt{SCP} & 0.7671 & 0.1404 & 0.4278 & 0.4722 & 1.5029 \\
+ & & \texttt{MCP-cap} & 0.8959 & 0.0329 & 0.7509 & 0.1504 & 2.0950 \\
+ & & \texttt{MCP-smax} & 0.9071 & 0.0300 & 0.7794 & 0.1224 & 2.1916 \\
+ & & \texttt{LS-WCP (BCTS)} & 0.8726 & 0.0557 & 0.5758 & 0.3255 & 2.2347 \\
+ & & \texttt{SS-MCP-CDF} & 0.9151 & 0.0322 & \textbf{0.7928} & \textbf{0.1099} & 2.3243 \\
+\bottomrule
+\end{tabular}
+}}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../figures/fig3_rq2_label_shift.pdf}
+\caption{Exp 2: Marginal coverage, \texttt{CCV}, and average set size across five controlled label-shift regimes (10 datasets, $\alpha = 0.10$), showing both unweighted \texttt{SS-MCP-CDF} and \texttt{SS-MCP-CDF-LS (BCTS)}.}
+\label{fig:rq2}
+\end{figure*}
+
+\subsection{RQ3: Classifiers, Score Functions, and Selective Abstention}
+Table~\ref{tab:exp3} reports \texttt{CCV} and average set size across four classifiers and three nonconformity scores (6 datasets, 15 seeds, $\alpha = 0.10$). \texttt{SS-MCP-CDF} attains the lowest \texttt{CCV} on \texttt{HGB+LAC} ($0.1225$), \texttt{MLP+LAC} ($0.0969$), and \texttt{HGB+RAPS} ($0.1547$), while \texttt{MCP-smax} edges it on \texttt{LogReg} ($0.0923$ vs.\ $0.1038$) and normalized \texttt{FuzzyCCP} edges it on \texttt{RF} ($0.0738$ vs.\ $0.0743$, sets $3.5410$ vs.\ $3.0646$) and \texttt{HGB+APS} ($0.1365$ vs.\ $0.1451$, sets $3.4324$ vs.\ $3.0519$).
+
+\begin{table*}[t]
+\centering
+\caption{Exp 3a/3b: \texttt{CCV} / Avg.\ Size across base classifiers (\texttt{LAC}) and nonconformity scores (\texttt{HGB}) on 6 datasets ($\alpha = 0.10$, 15 seeds).}
+\label{tab:exp3}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+{\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Setting & \texttt{SCP} & \texttt{ClusteredCP} & \texttt{MCP-cap} & \texttt{MCP-smax} & \texttt{FuzzyCCP} (norm.) & \texttt{SS-MCP-CDF} \\
+\midrule
+\texttt{LogReg} (\texttt{LAC}) & 0.5563 / 1.6223 & 0.4002 / 1.9368 & 0.2891 / 2.3223 & \textbf{0.0923} / 2.8839 & 0.1108 / 3.0362 & 0.1038 / 2.7714 \\
+\texttt{RF} (\texttt{LAC}) & 0.5426 / 1.4979 & 0.3748 / 1.9305 & 0.2625 / 2.4575 & 0.0769 / 3.0695 & \textbf{0.0738} / 3.5410 & 0.0743 / 3.0646 \\
+\texttt{HGB} (\texttt{LAC}) & 0.5335 / 1.6458 & 0.4539 / 1.9453 & 0.2410 / 2.3623 & 0.1426 / 2.7339 & 0.1376 / 3.3545 & \textbf{0.1225} / 2.9550 \\
+\texttt{MLP} (\texttt{LAC}) & 0.6554 / 2.3486 & 0.4344 / 2.6806 & 0.2448 / 3.0342 & 0.1070 / 3.4853 & 0.1083 / 4.1491 & \textbf{0.0969} / 3.6988 \\
+\midrule
+\texttt{HGB} (\texttt{APS}) & 0.4380 / 1.7418 & 0.4150 / 2.1309 & 0.2477 / 2.4546 & 0.1615 / 2.8231 & \textbf{0.1365} / 3.4324 & 0.1451 / 3.0519 \\
+\texttt{HGB} (\texttt{RAPS}) & 0.4533 / 1.7005 & 0.4248 / 2.1024 & 0.2476 / 2.4997 & 0.1742 / 2.8428 & 0.1722 / 3.3327 & \textbf{0.1547} / 3.1578 \\
+\bottomrule
+\end{tabular}
+}}
+\end{table*}
+
+Under selective abstention (Table~\ref{tab:exp3c}, accepting iff $1 \le |\mathcal{C}(x)| \le m$), normalized \texttt{FuzzyCCP} attains the lowest raw \texttt{AURC} ($0.0760$) via conservative over-coverage ($\mathrm{marg.\ cov} = 0.9631$, $\mathrm{avg.\ size} = 3.3545$, $\mathrm{trivial\ rate} = 0.0739$). Among methods near the $0.90$ coverage target, \texttt{SS-MCP-CDF} attains the lowest \texttt{AURC} ($0.1333$) and highest accepted minority coverage at every budget ($m=1$: $0.8533$, $m=2$: $0.8951$, $m=3$: $0.9266$). Fig.~\ref{fig:rq3} summarizes Exp~3.
+
+\begin{table*}[t]
+\centering
+\caption{Exp 3c: Selective abstention (\texttt{HGB} + \texttt{LAC}, 6 datasets, 15 seeds, $\alpha = 0.10$).}
+\label{tab:exp3c}
+\footnotesize
+\setlength{\tabcolsep}{7pt}
+{\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Method & \texttt{AURC} $\downarrow$ & $m{=}2$ Accept & $m{=}2$ Acc.\ Cov & $m{=}2$ Min.\ Accept & $m{=}2$ Min.\ Cov $\uparrow$ \\
+\midrule
+\texttt{SCP} & 0.1446 & 0.8012 & 0.9089 & 0.7152 & 0.5995 \\
+\texttt{MCP-cap} & 0.1690 & 0.5994 & 0.8961 & 0.5861 & 0.7997 \\
+\texttt{MCP-smax} & 0.1542 & 0.5138 & 0.9171 & 0.5067 & 0.8780 \\
+\texttt{RarePoolCP} & 0.1607 & 0.5730 & 0.9112 & 0.5539 & 0.8202 \\
+\texttt{ClusteredCP} & 0.1826 & 0.7354 & 0.8852 & 0.6958 & 0.7115 \\
+\texttt{FuzzyCCP} (norm.) & \textbf{0.0760} & 0.4960 & 0.9735 & 0.4609 & 0.8182 \\
+\texttt{SS-MCP (auto)} & 0.1798 & \textbf{0.8385} & 0.8942 & \textbf{0.8028} & 0.6465 \\
+\texttt{SS-MCP-CDF} & 0.1333 & 0.5123 & 0.9228 & 0.4814 & \textbf{0.8951} \\
+\bottomrule
+\end{tabular}
+}}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../figures/fig5_rq3_generalization.pdf}
+\caption{Exp 3: Generalization across classifier families, nonconformity scores (\texttt{LAC}, \texttt{APS}, \texttt{RAPS}), and selective abstention budgets ($m=1,2,3$).}
+\label{fig:rq3}
+\end{figure*}
+
+\subsection{2$\times$2 Factorial Ablation, Fixed-Cohort Budget Sweep, Pareto Frontier, and Runtime}
+Table~\ref{tab:exp4} isolates the two design axes under identical $s_{\max}$ capping across $\kappa \in \{0,2,5,10,20,50,100,\infty\}$ on 6 datasets (\texttt{car}, \texttt{ecoli}, \texttt{glass}, \texttt{satimage}, \texttt{wine\_quality\_red}, \texttt{yeast}; 20 seeds). Both reference distribution (\texttt{macro} vs.\ \texttt{global}) and pooling space (CDF vs.\ quantile) contribute independently: at $\kappa = 20$, \texttt{SS-MCP-CDF (macro)} reaches $\texttt{CCV} = 0.1218$, below \texttt{SS-MCP (macro)} ($0.1462$), \texttt{SS-MCP-CDF (global)} ($0.2749$), and \texttt{SS-MCP (global)} ($0.4283$).
+
+Across the survivor-bias-free fixed-cohort calibration budgets $n_{\mathrm{cal}} \in \{75, 150, 300, \mathrm{full}\}$ supported by all 6 Exp~4b datasets (\texttt{car}, \texttt{satimage}, \texttt{synthetic\_gmm}, \texttt{wine\_quality\_red}, \texttt{wine\_quality\_white}, \texttt{yeast}; 20 seeds), \texttt{SS-MCP-CDF} achieves the lowest \texttt{CCV} at every budget: $75$ ($0.2491$ vs.\ \texttt{MCP-smax} $0.2605$, \texttt{FuzzyCCP} $0.2572$, \texttt{MCP-cap} $0.4237$, \texttt{SCP} $0.6402$), $150$ ($0.2233$), $300$ ($0.1548$), and \texttt{full} ($0.1275$). The $n_{\mathrm{cal}} = 600$ point is excluded from the 6-dataset curve because \texttt{car}, \texttt{wine\_quality\_red}, and \texttt{yeast} have fewer than 600 calibration rows; a separate 3-dataset companion file is included in the repository. Fig.~\ref{fig:ablations} renders both curves.
+
+\begin{table*}[t]
+\centering
+\caption{Exp 4a: Complete $2\times 2$ factorial ablation (\texttt{CCV} $\downarrow$, identical $s_{\max}$ cap, 6 datasets, 20 seeds).}
+\label{tab:exp4}
+\footnotesize
+\setlength{\tabcolsep}{7pt}
+{\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+$\kappa$ & \texttt{SS-MCP (global)} & \texttt{SS-MCP-CDF (global)} & \texttt{SS-MCP (macro)} & \textbf{\texttt{SS-MCP-CDF (macro)}} \\
+\midrule
+0 (\texttt{MCP-smax}) & 0.1440 & 0.1440 & 0.1440 & 0.1440 \\
+2 & 0.3790 & 0.1400 & 0.1448 & \textbf{0.1284} \\
+5 & 0.3998 & 0.1558 & 0.1478 & \textbf{0.1251} \\
+10 ($1/\alpha$) & 0.4130 & 0.1877 & 0.1478 & \textbf{0.1252} \\
+20 & 0.4283 & 0.2749 & 0.1462 & \textbf{0.1218} \\
+50 & 0.4504 & 0.3912 & 0.1523 & \textbf{0.1264} \\
+100 & 0.4662 & 0.4339 & 0.1525 & \textbf{0.1303} \\
+$\infty$ & 0.5198 & 0.5198 & 0.1634 & 0.1634 \\
+\bottomrule
+\end{tabular}
+}}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../figures/fig4_ablations_kappa_budget.pdf}
+\caption{Exp 4: Complete $2\times 2$ factorial ablation across $\kappa$ on 6 datasets (\texttt{car}, \texttt{ecoli}, \texttt{glass}, \texttt{satimage}, \texttt{wine\_quality\_red}, \texttt{yeast}; left) and fixed-cohort calibration budget $n_{\mathrm{cal}} \in \{75, 150, 300, \mathrm{Full}\}$ on 6 datasets (\texttt{car}, \texttt{satimage}, \texttt{synthetic\_gmm}, \texttt{wine\_quality\_red}, \texttt{wine\_quality\_white}, \texttt{yeast}; right).}
+\label{fig:ablations}
+\end{figure*}
+
+In the Pareto sweep (Exp~4c, 14 datasets, 10 seeds, $\alpha \in [0.02, 0.25]$, Fig.~\ref{fig:pareto}), \texttt{SS-MCP-CDF} traces the lower frontier across $\alpha \in [0.02, 0.20]$ in both $(\mathrm{avg.\ size}, \texttt{CCV})$ and $(\mathrm{marg.\ cov}, \texttt{CCV})$. At $\alpha = 0.10$, it records $\texttt{CCV} = 0.0933$ at $\mathrm{avg.\ size} = 2.1958$ ($\mathrm{marg.\ cov} = 0.9203$), outperforming \texttt{SCP} ($0.4471$ at $1.4620$), \texttt{RarePoolCP} ($0.2106$ at $1.9168$), \texttt{MCP-cap} ($0.1560$ at $1.9080$), and \texttt{MCP-smax} ($0.1117$ at $2.0689$). Per split at $\alpha = 0.10$ (14 datasets), \texttt{SS-MCP-CDF} calibrates in $0.1865\,\mathrm{ms}$ ($16.5\times$ faster than \texttt{ClusteredCP} at $3.0746\,\mathrm{ms}$, $12.6\times$ faster than \texttt{SS-MCP (CV)} at $2.3471\,\mathrm{ms}$, and $3.0\times$ faster than \texttt{FuzzyCCP} at $0.5678\,\mathrm{ms}$). Fig.~\ref{fig:runtime_tv} pairs runtime with empirical minority total-variation diagnostics.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../figures/fig7_pareto_frontier.pdf}
+\caption{Exp 4c: Pareto frontier of \texttt{CCV} versus average set size and marginal coverage across $\alpha \in [0.02, 0.25]$ (14 datasets, 10 seeds).}
+\label{fig:pareto}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../figures/fig6_runtime_and_tv_diagnostics.pdf}
+\caption{Calibration runtime per split (left) and empirical minority total-variation distance $d_{\mathrm{TV}}(P_c, P_{\mathrm{glob}})$ versus \texttt{CCV} (right) across 14 datasets ($\alpha = 0.10$).}
+\label{fig:runtime_tv}
+\end{figure*}
+
+% =========================================================================
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+The $2\times 2$ factorial ablation confirms that both pooling space (CDF vs.\ quantile) and reference distribution (macro-equalized vs.\ global) contribute independently to small-sample minority stability. Pooling toward $\hat{q}_{\mathrm{glob}}$ yields compact sets (\texttt{SS-MCP (auto)}: $1.4415$) and high raw acceptance rates ($0.8385$ at $m=2$), but incurs minority under-coverage once $\kappa > 0$. By contrast, \texttt{SS-MCP-CDF} with the macro-equalized reference and weight-dominance test weight $t_c = \max_i a_{c,i}$ satisfies Proposition~\ref{prop:tv_bound} for all $\kappa \ge 0$, recovers exact Mondrian CP at $\kappa = 0$, and outperforms \texttt{Interp-Q}, \texttt{FuzzyCCP}, \texttt{MCP-cap}, \texttt{MCP-smax}, and exact \texttt{MCP} at matched average set sizes $1.5$--$2.0$.
+
+Three limitations bound our conclusions:
+\begin{enumerate}
+    \item \textbf{Approximate guarantees under capping and estimated priors:} Proposition~\ref{prop:tv_bound} holds strictly for uncapped \texttt{SS-MCP-CDF} given fixed calibration labels; capping at $s_{\max}$ and estimating target priors $\hat{\pi}_{\mathrm{test}}$ relax exact distribution-free guarantees.
+    \item \textbf{Marginal over-coverage and set size:} Protecting extreme minority classes via $F_{\mathrm{macro}}$ yields modest marginal over-coverage ($0.9227$ at $\alpha = 0.10$) and larger sets ($2.1856$ vs.\ $1.9151$ for \texttt{MCP-cap}), reducing raw acceptance rate at fixed $m=2$ ($0.5123$). At larger set-size budgets ($2.2$--$2.5$), exact \texttt{MCP} achieves lower $\texttt{CCV}_{\mathrm{exp}}$.
+    \item \textbf{Shift scope and \texttt{ClusteredCP} splitting:} Evaluation covers tabular datasets up to $n = 6{,}435$ and pure label shift without simultaneous covariate or concept shift. Under pure label shift, unweighted \texttt{SS-MCP-CDF} outperformed the corrected target-prior label-shift variant on both \texttt{minor\_surge\_5x} and \texttt{uniform}. Finally, \texttt{ClusteredCP} clusters on the full calibration set because classes with $\min n_c < 4$ cannot be safely halved inside $\mathcal{D}_{\mathrm{cal}}$.
+\end{enumerate}
+
+% =========================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We studied distribution-space macro-equalized shrinkage for small-sample Mondrian conformal prediction on imbalanced tabular data. With the fixed default $\kappa = 1/\alpha$ and weight-dominance test weight $t_c = \max_i a_{c,i}$, \texttt{SS-MCP-CDF} recovers exact Mondrian CP at $\kappa = 0$, satisfies a finite-sample class-conditional TV coverage lower bound (Proposition~\ref{prop:tv_bound}, non-vacuous on 11 of 13 real datasets), calibrates in $0.1865\,\mathrm{ms}$ ($16.5\times$ faster than \texttt{ClusteredCP}), and achieves the lowest $\texttt{CCV}_{\mathrm{exp}}$ at matched set sizes $1.5$--$2.0$ across 13 real datasets, outperforming \texttt{Interp-Q}, \texttt{FuzzyCCP}, \texttt{MCP-cap}, \texttt{MCP-smax}, and exact \texttt{MCP}. In decoupled small-calibration, large-test evaluation, it achieves the lowest \texttt{CCV} at $n_c = 3$ and $10$ with 28--33\% smaller sets than exact \texttt{MCP} at $n_c = 3, 5$. A $2\times 2$ factorial ablation confirms independent gains from CDF pooling and macro-equalization, and pure label-shift experiments show that unweighted \texttt{SS-MCP-CDF} remains naturally shift-resilient.
+
+\backmatter
+
+\bmhead{Acknowledgements}
+Not applicable. This research was conducted independently without external institutional support.
+
+\section*{Declarations}
+
+\begin{itemize}
+\item \textbf{Funding:} No external funding was received for conducting this study.
+\item \textbf{Competing interests:} The author declares no competing financial or non-financial interests.
+\item \textbf{Ethics approval and consent to participate:} Not applicable. All experiments use public benchmark datasets or synthetic Gaussian mixtures.
+\item \textbf{Data and code availability:} All 13 public datasets originate from the UCI Machine Learning Repository~\cite{kelly2023uci} and \texttt{scikit-learn}~\cite{pedregosa2011scikit}. Code, cached loaders, figure scripts, and raw CSV/JSON artifacts are available at \url{https://github.com/Rajratna-D/shrinkage-mondrian-cp}.
+\item \textbf{Author contributions:} The sole author conceived the study, implemented the algorithms and experimental pipeline, performed statistical analyses, generated all figures, and wrote the manuscript.
+\end{itemize}
+
+% For Overleaf flat-folder uploads, copy references.bib next to main.tex and change ../references to references.
+\bibliography{../references}
+
+\end{document}

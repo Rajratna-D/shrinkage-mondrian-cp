@@ -1,13 +1,12 @@
-"""Core conformal prediction, calibration, label-shift estimation, and metrics (v3).
+"""Core conformal prediction, calibration, label-shift estimation, and evaluation library.
 
-Fixes and upgrades from 7-judge peer review:
-  - C-1: SS-MCP-CDF test weight t_c = max_i(w_mix_i) so Barber et al. (2023) Theorem 1
-         weight-dominance holds strictly for ALL kappa >= 0 (and recovers exact Mondrian CP at kappa=0).
-  - J3-01: FuzzyCCP standardizes its 5D embedding before RBF distance AND normalizes sample
-           weights by class count n_j so majority classes cannot drown out minority classes.
-  - J3-03: ClusteredCP uses quantile-only embeddings (0.5, 0.6, 0.7, 0.8, 0.9) matching Ding et al. (2023).
-  - J3-06: Adds BCTS (Bias-Corrected Temperature Scaling, Alexandari et al. 2020) fit strictly on cal.
-  - AC-01/AC-02: Adds MCP_smax (global s_max fallback) and SS_MCP ref_mode='macro' for clean 2x2 factorial ablation.
+Implements:
+  - Nonconformity scores: LAC, APS, and RAPS (shared per-sample uniform draw).
+  - Unweighted and weighted finite-sample conformal quantiles.
+  - Post-hoc probability calibration: temperature scaling (TS) and BCTS.
+  - Unsupervised label-shift prior estimators: MLLS (EM) and regularized BBSE.
+  - Conformal predictors: SCP, MCP, MCP-cap, MCP-smax, RarePoolCP, ClusteredCP,
+    FuzzyCCP, Interp-Q, LS-WCP, SS-MCP, SS-MCP-CDF, and label-shift variants.
 """
 
 from __future__ import annotations
@@ -474,11 +473,7 @@ def calibrate_fuzzy_ccp(
     alpha: float,
     self_weight_boost: float = 1.0,
 ) -> np.ndarray:
-    """Fuzzy Classwise CP (v3: standardized quantile embeddings + class-count normalized weights).
-
-    Fixes J3-01: normalizes sample weights by n_j so majority classes cannot drown out
-    minority classes in the RBF similarity-weighted quantile.
-    """
+    """Fuzzy Classwise CP using standardized quantile embeddings and class-count normalized weights."""
     q_glob = finite_sample_quantile(s_cal, alpha)
     embs, counts = _class_score_embeddings(s_cal, y_cal, K)
     present = counts > 0
@@ -617,6 +612,24 @@ def calibrate_ss_mcp(
     return q_vec
 
 
+def calibrate_interp_q(
+    s_cal: np.ndarray,
+    y_cal: np.ndarray,
+    K: int,
+    alpha: float,
+    lam: float = 0.5,
+) -> np.ndarray:
+    """Linear quantile interpolation baseline (Interp-Q; Ding et al., 2025/2026).
+
+    Computes q_tilde_c = (1 - lam) * q_c + lam * q_marg, capping undefined per-class
+    quantiles (+inf) at the global calibration maximum score s_max.
+    """
+    q_marg = finite_sample_quantile(s_cal, alpha)
+    q_class = calibrate_mondrian_ccp(s_cal, y_cal, K, alpha, cap_mode="global_max")
+    lam_f = float(np.clip(lam, 0.0, 1.0))
+    return (1.0 - lam_f) * q_class + lam_f * q_marg
+
+
 def calibrate_ss_mcp_cdf(
     s_cal: np.ndarray,
     y_cal: np.ndarray,
@@ -625,12 +638,15 @@ def calibrate_ss_mcp_cdf(
     kappa: float = 10.0,
     ref_mode: str = "macro",
     ls_ratios: Optional[np.ndarray] = None,
+    pi_hat_test: Optional[np.ndarray] = None,
 ) -> np.ndarray:
-    """Distribution-space Sample-Size Shrinkage Mondrian CP (SS-MCP-CDF, v3).
+    """Distribution-space Sample-Size Shrinkage Mondrian CP (SS-MCP-CDF).
 
-    Fixes C-1: sets test weight t_c = max_i(w_mix_i) so weight dominance
-    (a_{c,i} <= t_c) holds strictly for ALL kappa >= 0, enabling Barber et al. (2023)
-    Theorem 1 TV bound and recovering exact Mondrian CP (t_c = 1/n_c) at kappa = 0.
+    Sets test weight t_c = max_i(w_mix_i) so weight dominance (a_{c,i} <= t_c) holds
+    strictly for all kappa >= 0, enabling the TV perturbation bound and recovering
+    exact Mondrian CP (t_c = 1/n_c) at kappa = 0. When pi_hat_test is provided with
+    ref_mode="macro", class j receives total reference mass pi_hat_test[j]
+    (i.e. weight pi_hat_test[j] / n_j per sample in class j).
     """
     n_cal = len(s_cal)
     if n_cal == 0:
@@ -639,12 +655,29 @@ def calibrate_ss_mcp_cdf(
     counts = np.bincount(y_cal, minlength=K).astype(np.float64)
 
     if ref_mode == "macro":
-        if ls_ratios is not None:
-            # Macro-equalized reference scaled gently by target prior ratios
-            w_ref = _macro_ref_weights(y_cal, K) * ls_ratios[y_cal]
-            s_ref = float(w_ref.sum())
-            if s_ref > 1e-12:
-                w_ref /= s_ref
+        if pi_hat_test is not None:
+            pi_t = np.maximum(np.asarray(pi_hat_test, dtype=np.float64), 0.0)
+            present = counts > 0
+            pi_t = pi_t * present
+            total_pi = float(pi_t.sum())
+            if total_pi > 1e-12:
+                pi_t /= total_pi
+                w_ref = np.zeros(n_cal, dtype=np.float64)
+                for j in range(K):
+                    if counts[j] > 0:
+                        w_ref[y_cal == j] = pi_t[j] / counts[j]
+            else:
+                w_ref = _macro_ref_weights(y_cal, K)
+        elif ls_ratios is not None:
+            # Derive target prior weights pi_hat(j) proportional to r_j * (n_j / n_cal)
+            pi_t = np.maximum(np.asarray(ls_ratios, dtype=np.float64), 0.0) * counts
+            total_pi = float(pi_t.sum())
+            if total_pi > 1e-12:
+                pi_t /= total_pi
+                w_ref = np.zeros(n_cal, dtype=np.float64)
+                for j in range(K):
+                    if counts[j] > 0:
+                        w_ref[y_cal == j] = pi_t[j] / counts[j]
             else:
                 w_ref = _macro_ref_weights(y_cal, K)
         else:
@@ -680,7 +713,6 @@ def calibrate_ss_mcp_cdf(
         w_class = np.zeros(n_cal, dtype=np.float64)
         w_class[y_cal == c] = 1.0 / float(nc)
         w_mix = wc * w_class + (1.0 - wc) * w_ref
-        # C-1 FIX: strict weight dominance t_c = max_i(w_mix_i)
         test_w = float(np.max(w_mix))
         qc = weighted_finite_sample_quantile(s_cal, w_mix, alpha, test_weight=test_w)
         q_vec[c] = s_max if np.isinf(qc) else qc
